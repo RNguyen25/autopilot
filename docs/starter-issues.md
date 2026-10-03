@@ -15,7 +15,7 @@ would like to work on. Avoid private contact details.
 **Acceptance criteria**
 
 - [ ] Accept the GitHub repository invitation if still pending.
-- [ ] Clone `RNguyen25/autopilot` using the steps in `CONTRIBUTING.md`.
+- [ ] Clone with `git clone git@github.com:RNguyen25/autopilot.git` or `git clone https://github.com/RNguyen25/autopilot.git`.
 - [ ] Create a personal feature branch and add the introduction file.
 - [ ] Run `git diff --check`, commit, and push the branch.
 - [ ] Open a PR into `main`, link this issue, and request Richard's review.
@@ -25,23 +25,23 @@ would like to work on. Avoid private contact details.
 Repeat the exercise for the two additional teammates once they join. Each person
 must perform their own clone and push; a PR created for them does not verify access.
 
-## Issue 2: Improve the first-contribution guide after a fresh clone
+## Issue 2: Capture the capstone proposal in a short project brief
 
-**Goal:** make one useful, small documentation improvement based on a teammate's
-actual onboarding experience.
+**Goal:** make the agreed capstone requirements easy to find in the repository.
 
-**Scope:** one focused edit to `CONTRIBUTING.md` or `README.md`, such as clarifying
-an invitation step, SSH/HTTPS choice, branch naming, or where to request a review.
-If onboarding has no gaps, add a short "What success looks like" checklist showing
-where the contributor sees their branch, PR, and review on GitHub.
+**Scope:** add `docs/proposal-summary.md`, a short source-linked brief extracted
+from the proposal. This task requires access to the complete proposal and does
+not choose a technology stack or implement application features.
 
 **Acceptance criteria**
 
-- [ ] Complete the clone-and-PR exercise in the first issue.
-- [ ] Identify one concrete confusing or missing step, or use the checklist fallback.
-- [ ] Make a small documentation change in a new branch.
+- [ ] Read the complete proposal and include its source link and review date.
+- [ ] Summarize the problem, intended users, and required deliverables.
+- [ ] Record deadlines, constraints, evaluation criteria, and non-goals only when present in the source; otherwise mark them unspecified.
+- [ ] Separate explicit requirements from assumptions or unresolved questions.
+- [ ] Add the brief in a new branch and update the source link in `context.md`.
 - [ ] Check rendered Markdown and run `git diff --check`.
-- [ ] Open a PR into `main`, link this issue, and explain how the edit helps the next teammate.
+- [ ] Open a PR into `main`, link this issue, and request a teammate's source check.
 - [ ] Receive a teammate's approval and merge through the protected PR workflow.
 
 Application work will receive separate issues after the proposal has been reviewed.

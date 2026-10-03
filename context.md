@@ -9,7 +9,7 @@
 - The capstone proposal is `https://docs.google.com/document/d/1L3OfE6mzrW4_AgCT5HD66MSbtY-0fTEjjFNHNZPtyxs/edit?tab=t.0`.
 - The proposal contents have not been read or imported because document access failed on 2026-10-03. Product purpose, primary users, and delivery shape remain unverified.
 - The repository contains project setup documentation; no application is implemented.
-- Setup documentation is published on `codex/capstone-repo-setup`; it has not been merged into `main` and no setup PR has been created yet.
+- Setup documentation is published on `capstone-repo-setup`; it has not been merged into `main` and no setup PR has been created yet.
 
 ## Tech stack
 
@@ -22,7 +22,6 @@
 - `AGENTS.md` — persistent instruction to load this context before substantive work.
 - `context.md` — current repository facts, source references, and known gaps.
 - `ROADMAP.md` — repository setup milestones; product planning awaits proposal access.
-- `CONTRIBUTING.md` — contributor clone, branch, commit, and PR instructions.
 - `.github/pull_request_template.md` — purpose, issue link, and validation prompts for PR authors.
 - `.github/ISSUE_TEMPLATE/` — small work-item form and issue chooser configuration.
 - `docs/starter-issues.md` — two prepared issue drafts; no GitHub issue numbers have been assigned.
@@ -54,7 +53,7 @@
 
 ## Key flows
 
-- Repository contribution instructions are documented in `CONTRIBUTING.md`; teammate completion has not been verified.
+- The first-PR exercise is described in `docs/starter-issues.md`; teammate completion has not been verified.
 - The intended contributor workflow is: accept access, clone, create a feature branch, commit a small change, push the branch, open a PR, request a teammate review, and merge after approval.
 
 ## Realtime / sync
@@ -65,13 +64,14 @@
 
 - No application identity system exists.
 - The local GitHub SSH key authenticated as `RNguyen25` on 2026-10-03.
-- GitHub API authentication is unavailable in the current environment; collaborator access and repository settings have not been inspected.
+- The owner connected the Google Drive and GitHub integrations, and both reported installed on 2026-10-03. Their connector tools have not appeared in the current session; the GitHub CLI remains signed out, and collaborator access and repository settings have not been inspected.
 - The project owner reports one teammate already has repository access; two additional teammates are pending and their usernames are unknown.
 
 ## Conventions
 
 - Follow `AGENTS.md` and read this file before substantive work.
 - Use branches and PRs into `main`, with GitHub Issues for agreed tasks.
+- Branch names must be plain and descriptive, without tool, model, or assistant attribution.
 - Keep context factual and label unimplemented product plans explicitly.
 - Use `docs/team/<github-handle>.md` for the initial contributor practice PR; do not add another teammate's introduction on their behalf.
 - No automated build or test checks exist yet; documentation changes receive a whitespace check and manual review.
@@ -85,7 +85,7 @@
 
 ## Known gaps
 
-- The Google Drive connection returned `invalid_grant`; the proposal's public text export also failed. Do not claim the proposal has been studied.
+- The newly connected Google Drive and GitHub tools are unavailable in the current session. The older Google Drive tool still returns `invalid_grant`. Do not claim the proposal has been studied.
 - GitHub API sign-in is required before enabling Issues, verifying the existing collaborator, creating issues or a PR, and enforcing `main` protection.
 - Repository documentation alone does not enforce branch protection.
 - The two starter tickets are drafts in `docs/starter-issues.md`, not published GitHub Issues.

@@ -7,11 +7,11 @@ document access; no application features or architecture are implied by these mi
 
 ## 1. Prepare the shared repository
 
-- [x] Document clone, branch, commit, review, and PR steps.
+- [x] Define a small first-PR exercise in the starter issue draft.
 - [x] Add a PR template and small work-item issue template.
 - [x] Add `context.md` and a root `AGENTS.md` instruction to read it.
 - [x] Prepare two small starter issue drafts in `docs/starter-issues.md`.
-- [x] Publish `codex/capstone-repo-setup` to GitHub.
+- [x] Publish `capstone-repo-setup` to GitHub.
 - [ ] Open the setup PR and merge after the existing teammate's review.
 - [ ] Verify the existing teammate's accepted write access.
 - [ ] Enable GitHub Issues and publish the two starter issues.

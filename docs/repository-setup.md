@@ -5,8 +5,8 @@ Status: planned; remote settings have not been inspected or changed.
 Repository: [RNguyen25/autopilot](https://github.com/RNguyen25/autopilot).
 Default branch in the remote Git repository: `main`.
 
-The documentation setup branch is published as `codex/capstone-repo-setup`.
-The setup PR has not been created; [start it on GitHub](https://github.com/RNguyen25/autopilot/pull/new/codex/capstone-repo-setup)
+The documentation setup branch is published as `capstone-repo-setup`.
+The setup PR has not been created; [start it on GitHub](https://github.com/RNguyen25/autopilot/pull/new/capstone-repo-setup)
 after API access is restored, or have the agent create it through the authenticated CLI.
 
 ## Access and issue tracking
