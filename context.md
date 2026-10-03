@@ -11,6 +11,7 @@
 - The complete eight-page supplied proposal PDF, including both diagrams, was reviewed on 2026-10-03; `docs/proposal-summary.md` records requirements and ambiguities.
 - Original source: `https://docs.google.com/document/d/1L3OfE6mzrW4_AgCT5HD66MSbtY-0fTEjjFNHNZPtyxs/edit?tab=t.0`; the summary reflects the supplied PDF, not a live sync.
 - Current repository state is documentation only on `capstone-repo-setup`; no application code is implemented.
+- Setup PR `https://github.com/RNguyen25/autopilot/pull/3` is open with review requested from `Ungter`; its documents have not yet been merged into `main`.
 
 ## Tech stack
 

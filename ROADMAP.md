@@ -14,7 +14,8 @@ Exit: Richard and the existing teammate can push branches, open PRs, and review 
 - [x] Review the complete proposal and capture its requirements and ambiguities.
 - [x] Verify `Ungter` has accepted write access and Issues is enabled; no invitations are pending.
 - [x] Publish [#1: first teammate PR](https://github.com/RNguyen25/autopilot/issues/1) and [#2: Go free-block validation](https://github.com/RNguyen25/autopilot/issues/2).
-- [ ] Open the setup PR and have `Ungter` review it before merging.
+- [x] Open [setup PR #3](https://github.com/RNguyen25/autopilot/pull/3) and request `Ungter`’s review.
+- [ ] Merge the setup PR after the teammate’s review.
 - [ ] Have `Ungter` clone and open their own small introduction PR; Richard reviews it.
 - [ ] Protect `main` once the owner's GitHub plan supports private-repository protection.
 - [ ] Add the two remaining teammates when their usernames arrive and repeat the exercise.

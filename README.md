@@ -14,6 +14,8 @@ are the proposal’s planned technologies; none are running in this repository.
 - [Proposal summary](docs/proposal-summary.md): reviewed requirements and open decisions.
 - [Capstone proposal](https://docs.google.com/document/d/1L3OfE6mzrW4_AgCT5HD66MSbtY-0fTEjjFNHNZPtyxs/edit?tab=t.0): original source for product scope.
 
+Setup is in [PR #3](https://github.com/RNguyen25/autopilot/pull/3), awaiting teammate review before merging into `main`.
+
 ## Monday onboarding — October 5, 2026
 
 Each participating teammate should accept their repository invitation, clone the repository,
