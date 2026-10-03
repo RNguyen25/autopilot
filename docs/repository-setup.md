@@ -1,48 +1,34 @@
 # GitHub repository setup
 
-Status: planned; remote settings have not been inspected or changed.
-
 Repository: [RNguyen25/autopilot](https://github.com/RNguyen25/autopilot).
-Default branch in the remote Git repository: `main`.
+Verified October 3, 2026: private, default branch `main`, Issues enabled,
+`RNguyen25` has admin access, and `Ungter` has accepted write access. No invitations
+were pending. Two remaining teammates have not supplied their usernames.
 
-The documentation setup branch is published as `capstone-repo-setup`.
-The setup PR has not been created; [start it on GitHub](https://github.com/RNguyen25/autopilot/pull/new/capstone-repo-setup)
-after API access is restored, or have the agent create it through the authenticated CLI.
+Setup branch: `capstone-repo-setup`. Starter issues: [#1](https://github.com/RNguyen25/autopilot/issues/1) and [#2](https://github.com/RNguyen25/autopilot/issues/2).
+GitHub Issues and PRs are sufficient for initial tracking; no project board is required.
 
-## Access and issue tracking
+## Main protection — pending plan upgrade
 
-- Verify the existing teammate is an accepted collaborator with write access;
-  inspect pending invitations separately.
-- Leave the two unknown teammates pending until their GitHub usernames are supplied.
-- Keep repository visibility unchanged.
-- Enable Issues and publish the two drafts in `docs/starter-issues.md`.
-- GitHub Issues and PRs are enough for initial tracking; no project board is required.
+GitHub returned HTTP 403 for both rulesets and classic protection: this private
+repository needs an eligible paid plan or public visibility. The owner chose to
+keep it private and upgrade the plan. No visibility change is authorized.
+Reviewed PRs are currently a team convention, not technical enforcement.
 
-## Protect main
+When available, protect `main` with:
 
-Configure an active rule for `main` with:
-
-- Require a pull request before merging.
-- Require one approving review, including for administrators.
-- Dismiss stale approvals when new commits are pushed.
-- Require all review conversations to be resolved before merging.
+- PR required with one approving review, including for administrators.
+- Dismiss stale approvals after new commits.
+- Resolve every review conversation before merging.
 - Block force pushes and branch deletion.
-- Do not require status checks until meaningful CI checks exist and pass on PRs.
+- Add required CI status checks only after meaningful application checks exist.
 
-One approval supports the current two-person collaboration: Richard reviews the
-teammate's PR, and the teammate reviews Richard's PR. Do not enable a requirement
-for a second approval while only two contributors are active.
+One approval fits two active contributors: Richard reviews `Ungter` and vice versa.
+Do not require two approvals while only two contributors are active.
 
-If GitHub's plan or repository visibility prevents enforcement, record that
-limitation explicitly. Do not change repository visibility or purchase a plan
-without the owner's instruction.
+## Verification
 
-## Verify the setup
-
-- Read back the active rule and confirm it targets `main` and enforces the policy.
-- Confirm Issues are enabled and both starter issue URLs exist.
-- Open the setup PR and confirm it shows the required review.
-- Let the teammate perform the clone, push, and review exercise; do not claim their
-  access is tested merely because Richard can authenticate.
-- Add the setup PR and issue URLs to the documentation and remove pending status
-  only after the corresponding operations succeed.
+- Read back protection and confirm its branch and exact policy after configuration.
+- Read back both starter issues and the setup PR after publication.
+- Have the teammate perform their own clone/push/review exercise.
+- Update context/roadmap when enforced protection becomes available.

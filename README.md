@@ -1,12 +1,18 @@
 # Autopilot
 
-Capstone project repository. The application has not been scaffolded yet.
+Autopilot is a CS 4094 capstone that reduces decision fatigue by filling a free
+block with ordered activities. The first MVP supports **Lazy mode only**, valid
+start/end times, and veto, lock, and light-edit controls.
+
+The app has not been scaffolded yet. Next.js/React, Go, PostgreSQL, and Supabase Auth
+are the proposal’s planned technologies; none are running in this repository.
 
 ## Start here
 
 - [Project context](context.md): current repository facts and open decisions.
-- [Roadmap](ROADMAP.md): setup milestones and the gate for the proposal-based product plan.
-- [Capstone proposal](https://docs.google.com/document/d/1L3OfE6mzrW4_AgCT5HD66MSbtY-0fTEjjFNHNZPtyxs/edit?tab=t.0): source for product scope; its contents have not yet been imported.
+- [Roadmap](ROADMAP.md): four-week MVP sequence, Phase 2, and optional stretch work.
+- [Proposal summary](docs/proposal-summary.md): reviewed requirements and open decisions.
+- [Capstone proposal](https://docs.google.com/document/d/1L3OfE6mzrW4_AgCT5HD66MSbtY-0fTEjjFNHNZPtyxs/edit?tab=t.0): original source for product scope.
 
 ## Monday onboarding — October 5, 2026
 
@@ -15,11 +21,12 @@ and open a small PR adding their own `docs/team/<github-handle>.md` introduction
 Ask another teammate to review it. The first starter issue tracks this exercise.
 
 Use [GitHub Issues](https://github.com/RNguyen25/autopilot/issues) to track work.
-Link the relevant issue in each PR. The initial two issue drafts are in
-[docs/starter-issues.md](docs/starter-issues.md); publication is pending GitHub API access.
+Link the relevant issue in each PR. Start with [#1: first teammate PR](https://github.com/RNguyen25/autopilot/issues/1)
+and [#2: Go free-block validation](https://github.com/RNguyen25/autopilot/issues/2).
 
 ## Development status
 
-There is no application code, selected technology stack, install command, or test suite yet.
-Choose those after reviewing the proposal and agreeing on the first demonstrable feature.
-Changes should go through a PR into `main`; remote branch protection still needs to be configured.
+There is no application code, install command, or test suite yet. Start with valid
+free-block handling, then the Lazy schedule flow in [ROADMAP.md](ROADMAP.md).
+Use reviewed PRs into `main`. The repository stays private; enforced protection
+is pending the owner’s GitHub plan upgrade.
