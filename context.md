@@ -9,6 +9,7 @@
 - The capstone proposal is `https://docs.google.com/document/d/1L3OfE6mzrW4_AgCT5HD66MSbtY-0fTEjjFNHNZPtyxs/edit?tab=t.0`.
 - The proposal contents have not been read or imported because document access failed on 2026-10-03. Product purpose, primary users, and delivery shape remain unverified.
 - The repository contains project setup documentation; no application is implemented.
+- Setup documentation is published on `codex/capstone-repo-setup`; it has not been merged into `main` and no setup PR has been created yet.
 
 ## Tech stack
 

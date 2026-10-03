@@ -11,7 +11,8 @@ document access; no application features or architecture are implied by these mi
 - [x] Add a PR template and small work-item issue template.
 - [x] Add `context.md` and a root `AGENTS.md` instruction to read it.
 - [x] Prepare two small starter issue drafts in `docs/starter-issues.md`.
-- [ ] Publish the setup branch and open a reviewable setup PR.
+- [x] Publish `codex/capstone-repo-setup` to GitHub.
+- [ ] Open the setup PR and merge after the existing teammate's review.
 - [ ] Verify the existing teammate's accepted write access.
 - [ ] Enable GitHub Issues and publish the two starter issues.
 - [ ] Protect `main` using the policy in `docs/repository-setup.md`.
