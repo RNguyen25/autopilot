@@ -14,7 +14,7 @@ are the proposal’s planned technologies; none are running in this repository.
 - [Proposal summary](docs/proposal-summary.md): reviewed requirements and open decisions.
 - [Capstone proposal](https://docs.google.com/document/d/1L3OfE6mzrW4_AgCT5HD66MSbtY-0fTEjjFNHNZPtyxs/edit?tab=t.0): original source for product scope.
 
-Setup is in [PR #3](https://github.com/RNguyen25/autopilot/pull/3), awaiting teammate review before merging into `main`.
+Initial setup was merged in [PR #3](https://github.com/RNguyen25/autopilot/pull/3).
 
 ## Monday onboarding — October 5, 2026
 
@@ -23,12 +23,14 @@ and open a small PR adding their own `docs/team/<github-handle>.md` introduction
 Ask another teammate to review it. The first starter issue tracks this exercise.
 
 Use [GitHub Issues](https://github.com/RNguyen25/autopilot/issues) to track work.
-Link the relevant issue in each PR. Start with [#1: first teammate PR](https://github.com/RNguyen25/autopilot/issues/1)
-and [#2: Go free-block validation](https://github.com/RNguyen25/autopilot/issues/2).
+Link the relevant issue in each PR. For coding, start [#4: Go scaffold](https://github.com/RNguyen25/autopilot/issues/4)
+and [#5: Next.js scaffold](https://github.com/RNguyen25/autopilot/issues/5) in parallel.
+See [ROADMAP.md](ROADMAP.md) for every work item and its dependencies.
 
 ## Development status
 
-There is no application code, install command, or test suite yet. Start with valid
-free-block handling, then the Lazy schedule flow in [ROADMAP.md](ROADMAP.md).
+There is no application code, install command, or test suite yet. Start with the
+runnable frontend/backend skeleton, then free-block input, persistence, generation,
+and revision controls in [ROADMAP.md](ROADMAP.md).
 Use reviewed PRs into `main`. The repository stays private; enforced protection
 is pending the owner’s GitHub plan upgrade.

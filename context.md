@@ -10,8 +10,9 @@
 - The planned delivery is a web application, not a replacement calendar, habit tracker, or life-management platform.
 - The complete eight-page supplied proposal PDF, including both diagrams, was reviewed on 2026-10-03; `docs/proposal-summary.md` records requirements and ambiguities.
 - Original source: `https://docs.google.com/document/d/1L3OfE6mzrW4_AgCT5HD66MSbtY-0fTEjjFNHNZPtyxs/edit?tab=t.0`; the summary reflects the supplied PDF, not a live sync.
-- Current repository state is documentation only on `capstone-repo-setup`; no application code is implemented.
-- Setup PR `https://github.com/RNguyen25/autopilot/pull/3` is open with review requested from `Ungter`; its documents have not yet been merged into `main`.
+- Current repository state is documentation only; no application code is implemented.
+- Setup PR `https://github.com/RNguyen25/autopilot/pull/3` was merged into `main` with the owner’s explicit approval to proceed without teammate review.
+- The issue-linked roadmap update is prepared on `roadmap-tickets`; future changes still use the normal PR workflow.
 
 ## Tech stack
 
@@ -77,9 +78,11 @@
 ## Conventions
 
 - Read `AGENTS.md`, this context, and `ROADMAP.md`; live code is authoritative for shipped behavior.
-- Use plain, descriptive branch names without tool, model, or assistant attribution; setup branch: `capstone-repo-setup`.
+- Use plain, descriptive branch names without tool, model, or assistant attribution; roadmap update branch: `roadmap-tickets`.
 - Use small GitHub Issues and reviewed PRs into `main`; Issues is enabled. Do not push directly to `main`.
-- Initial open issues: `https://github.com/RNguyen25/autopilot/issues/1` (teammate onboarding) and `https://github.com/RNguyen25/autopilot/issues/2` (Go block validation); both are currently unassigned.
+- The work backlog contains onboarding #1, the refined validator #2, and roadmap tickets #4–#36, grouped into MVP, Phase 2, and optional stretch milestones; all are currently unassigned.
+- Issue bodies and native GitHub blocked-by links record prerequisites and downstream blockers. `ROADMAP.md` links every ticket and identifies parallel work.
+- Start Go scaffold #4, Next.js scaffold #5, and shared contract #7 in parallel; health integration #6 follows #4/#5, while validation #2 follows #4/#7.
 - The owner removed the contribution-guide file; do not recreate it without a new request.
 - Each teammate adds their own `docs/team/<github-handle>.md` and performs their own clone/push.
 - Never commit credentials or local environment values.
@@ -88,12 +91,13 @@
 ## Planned / out of scope
 
 - Proposal MVP (~4 weeks): Lazy only, valid start/end block, ordered/validated schedule covering the block, veto, locks preserved across regeneration, light edit then lock.
-- `ROADMAP.md` is a suggested weekly breakdown; dates, owners, and exact contracts need team agreement.
+- `ROADMAP.md` is a suggested weekly breakdown linked to individual issues and dependencies. The runnable skeleton comes before validation; dates, owners, and exact contracts need team agreement.
+- Proposed development storage is Supabase-hosted PostgreSQL, to be confirmed/provisioned in #11; #10 decides MVP identity/ownership before #12 schema and #13 persistence. No project has been provisioned by this repository setup.
 - Proposal Phase 2 (~5 weeks): additional modes/constraints, end-of-block feedback, accounts, and feedback-based personalization.
 - Proposal stretch (~3 optional weeks): group sessions, posts/feed, and customizable posts; confirm whether "journalism" means journaling.
 - Targets: at least 80% of sessions fill a block within two minutes; 60% follow-through; 50% mode fit/appeal. Sample size, denominators, and scoring need definition.
 - Planned `main` policy: PR, one approval, dismissed stale approvals, resolved conversations, no force pushes/deletion, administrator enforcement. Add required CI after meaningful checks exist.
-- The owner chose to keep the repository private and upgrade the GitHub plan. Protection is pending feature availability.
+- The owner chose to keep the repository private and upgrade the GitHub plan. Protection is pending feature availability and tracked in #26; it does not block application work.
 
 ## Known gaps
 

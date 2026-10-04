@@ -5,7 +5,7 @@ Verified October 3, 2026: private, default branch `main`, Issues enabled,
 `RNguyen25` has admin access, and `Ungter` has accepted write access. No invitations
 were pending. Two remaining teammates have not supplied their usernames.
 
-Setup branch: `capstone-repo-setup`; [PR #3](https://github.com/RNguyen25/autopilot/pull/3) is open with `Ungter` requested as reviewer. Starter issues: [#1](https://github.com/RNguyen25/autopilot/issues/1) and [#2](https://github.com/RNguyen25/autopilot/issues/2).
+[Setup PR #3](https://github.com/RNguyen25/autopilot/pull/3) was merged with the owner’s approval; no teammate review was required for that PR. Starter issues: [#1](https://github.com/RNguyen25/autopilot/issues/1) and [#2](https://github.com/RNguyen25/autopilot/issues/2).
 GitHub Issues and PRs are sufficient for initial tracking; no project board is required.
 
 ## Main protection — pending plan upgrade
