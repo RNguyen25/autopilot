@@ -1,10 +1,15 @@
 # Autopilot
 
-Next.js, TypeScript, and Tailwind frontend in `web/`.
+Phase 1 of Autopilot: turn a same-day free block into a gentle Lazy-mode schedule. The Next.js app lets you generate a plan, veto an activity, lock activities across regeneration, edit an activity, and lock in the full plan. The Go API validates times and keeps the schedule contiguous.
 
 ## Run locally
 
-Use Node.js 24 and npm.
+Use Node.js 24, npm, and Go 1.24 or newer. In two terminals:
+
+```sh
+cd api
+go run .
+```
 
 ```sh
 cd web
@@ -12,10 +17,27 @@ npm ci
 npm run dev
 ```
 
-Open [localhost:3000](http://localhost:3000).
+Open [localhost:3000](http://localhost:3000). The API listens on port 8080 by default. Without an API key it uses a small local activity catalog, so the full flow works immediately and the UI labels its output **Demo plan**.
+
+For AI generation, set `OPENAI_API_KEY` in the API process environment before `go run .`. Optionally set `OPENAI_MODEL` (default `gpt-4o-mini`). The key stays on the server. The API validates the generated activity durations and returns a clear error if they do not fill the block exactly. It does not silently substitute demo activities when an AI request fails.
+
+Optional configuration:
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `PORT` | `8080` | Go API port |
+| `WEB_ORIGIN` | `http://localhost:3000` | Allowed browser origin |
+| `NEXT_PUBLIC_API_URL` | `http://localhost:8080` | Browser URL for the API |
+
+If you change the web origin, set `WEB_ORIGIN` to the same origin. Phase 1 keeps plans in page memory; reloads clear them. Accounts, database storage, feedback, and additional modes belong to later phases in [ROADMAP.md](ROADMAP.md).
 
 ## Checks
 
-From `web/`, run `npm run lint` and `npm run build`.
+```sh
+cd api && go test ./...
+cd web && npm run lint && npm run build
+```
 
-See [INITIAL_DEMO.md](INITIAL_DEMO.md) for the first demo's work split.
+The API accepts `POST /plans/generate` with `start_time` and `end_time` in `HH:MM`, plus optional `locked_activities` and `excluded_titles`. It returns ordered activities with `title`, `description`, `start_time`, and `end_time`. Blocks must be 30 minutes to 8 hours and end on the same day.
+
+See [INITIAL_DEMO.md](INITIAL_DEMO.md) for the original team work split.
