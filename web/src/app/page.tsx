@@ -2,8 +2,8 @@
 
 import { useState, type FormEvent } from "react";
 import Link from "next/link";
+import { generateDemo, type Activity } from "../lib/demo-plan";
 
-type Activity = { title: string; description: string; start_time: string; end_time: string };
 type PlanResponse = { activities: Activity[]; source: "demo" | "ai"; error?: string };
 type Editing = { index: number; title: string; description: string };
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8080";
@@ -14,7 +14,13 @@ const durationLabel = (start: string, end: string) => { const n = minute(end) - 
 const itemKey = (item: Activity) => `${item.start_time}|${item.end_time}|${item.title}`;
 
 async function generate(start: string, end: string, locked: Activity[] = [], excluded: string[] = []): Promise<PlanResponse> {
-  const response = await fetch(`${API_URL}/plans/generate`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ start_time: start, end_time: end, locked_activities: locked, excluded_titles: excluded }) });
+  let response: Response;
+  try {
+    response = await fetch(`${API_URL}/plans/generate`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ start_time: start, end_time: end, locked_activities: locked, excluded_titles: excluded }) });
+  } catch (cause) {
+    if (cause instanceof TypeError) return { activities: generateDemo(start, end, locked, excluded), source: "demo" };
+    throw cause;
+  }
   let data: PlanResponse;
   try { data = await response.json(); } catch { throw new Error("The plan service sent an unreadable response. Try again."); }
   if (!response.ok) throw new Error(data.error ?? "We couldn't make a plan. Try again.");

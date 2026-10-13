@@ -17,7 +17,7 @@ npm ci
 npm run dev
 ```
 
-Open [localhost:3000](http://localhost:3000). The API listens on port 8080 by default. Without an API key it uses a small local activity catalog, so the full flow works immediately and the UI labels its output **Demo plan**.
+Open [localhost:3000](http://localhost:3000). The API listens on port 8080 by default. Without an API key it uses a small local activity catalog, so the full flow works immediately and the UI labels its output **Demo plan**. You can also run the web app alone: if the local API is unreachable, it uses a browser-side demo catalog for a working preview. The Go API remains the source for AI-backed plans and server-side validation.
 
 For AI generation, set `OPENAI_API_KEY` in the API process environment before `go run .`. Optionally set `OPENAI_MODEL` (default `gpt-4o-mini`). The key stays on the server. The API validates the generated activity durations and returns a clear error if they do not fill the block exactly. It does not silently substitute demo activities when an AI request fails.
 
