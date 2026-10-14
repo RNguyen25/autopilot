@@ -121,8 +121,8 @@ func fitPlan(drafts []Activity, minutes int, excluded []string) ([]Activity, err
 	if len(plan) == 0 {
 		return nil, errors.New("AI returned no usable activities; try again")
 	}
-	if len(plan) > minutes {
-		plan = plan[:minutes]
+	if limit := min(minutes, maxActivities); len(plan) > limit {
+		plan = plan[:limit]
 	}
 	total, positive := 0, true
 	weights := make([]int, len(plan))
