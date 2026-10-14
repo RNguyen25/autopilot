@@ -5,46 +5,37 @@ import (
 	"errors"
 	"math/rand"
 	"strings"
+	"unicode"
 )
 
+// Activity is one drafted plan item. The API turns durations into clock times.
 type Activity struct {
 	Title           string `json:"title"`
 	Description     string `json:"description"`
 	DurationMinutes int    `json:"duration_minutes"`
 }
 
+// Generator drafts a Lazy plan for a free block. Implementations return ordered
+// activities whose positive durations sum exactly to minutes, skipping excluded
+// titles.
 type Generator interface {
 	Generate(ctx context.Context, minutes int, excluded []string) ([]Activity, error)
 }
 
+// Local builds plans from the catalog without network access.
 type Local struct{}
 
-var catalog = []Activity{
-	{"Ease into it", "Take a breath, get comfortable, and choose one small intention.", 0},
-	{"Make a cozy drink", "A small pause can make the whole block feel different.", 0},
-	{"Tidy one little corner", "Pick one surface. Stop when the time is up.", 0},
-	{"Step outside", "Fresh air and a short walk, at your own pace.", 0},
-	{"Read a few pages", "Enjoy something that has nothing to do with a deadline.", 0},
-	{"Put on a playlist", "Let a favorite album set the pace for a while.", 0},
-	{"Stretch and reset", "Move gently; there is nothing to accomplish here.", 0},
-	{"Make a simple snack", "Something easy and satisfying, no big production.", 0},
-	{"Write a quick note", "Get a thought out of your head and onto a page.", 0},
-	{"Enjoy a screen break", "Put your phone aside and let your mind wander.", 0},
-	{"Take care of one tiny task", "Choose something you can finish without a big setup.", 0},
-	{"Wind down", "Leave a few calm minutes before the rest of your day.", 0},
-}
-
 func (Local) Generate(ctx context.Context, minutes int, excluded []string) ([]Activity, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	if minutes < 1 {
 		return nil, errors.New("the free block must be at least one minute")
 	}
-	blocked := make(map[string]bool, len(excluded))
-	for _, title := range excluded {
-		blocked[strings.ToLower(strings.TrimSpace(title))] = true
-	}
+	blocked := titleSet(excluded)
 	pool := make([]Activity, 0, len(catalog))
 	for _, item := range catalog {
-		if !blocked[strings.ToLower(item.Title)] {
+		if !blocked[titleKey(item.Title)] {
 			pool = append(pool, item)
 		}
 	}
@@ -89,16 +80,14 @@ func (Local) Generate(ctx context.Context, minutes int, excluded []string) ([]Ac
 		chosen = append(chosen, pool[0])
 		pool = pool[1:]
 	}
-	result := make([]Activity, count)
-	base, remainder := minutes/count, minutes%count
-	for i := range result {
-		result[i] = chosen[i]
-		result[i].DurationMinutes = base
-		if i < remainder {
-			result[i].DurationMinutes++
-		}
+	weights := make([]int, len(chosen))
+	for i, item := range chosen {
+		weights[i] = item.DurationMinutes
 	}
-	return result, nil
+	for i, duration := range fitDurations(weights, minutes) {
+		chosen[i].DurationMinutes = duration
+	}
+	return chosen, nil
 }
 
 func Validate(activities []Activity, minutes int) error {
@@ -116,4 +105,120 @@ func Validate(activities []Activity, minutes int) error {
 		return errors.New("generator did not fill the time block exactly")
 	}
 	return nil
+}
+
+// fitPlan cleans drafted activities, drops vetoed titles, and makes the
+// durations fill minutes exactly while keeping their proportions.
+func fitPlan(drafts []Activity, minutes int, excluded []string) ([]Activity, error) {
+	// fitPlan removes exact vetoed titles after normalization; close variants are
+	// best-effort via prompt instructions before this cleanup step.
+	blocked := titleSet(excluded)
+	plan := make([]Activity, 0, len(drafts))
+	for _, item := range drafts {
+		item.Title = strings.TrimSpace(item.Title)
+		item.Description = strings.TrimSpace(item.Description)
+		if item.Title != "" && item.Description != "" && !blocked[titleKey(item.Title)] {
+			plan = append(plan, item)
+		}
+	}
+	if len(plan) == 0 {
+		return nil, errors.New("AI returned no usable activities; try again")
+	}
+	if limit := min(minutes, maxActivities); len(plan) > limit {
+		plan = plan[:limit]
+	}
+	total, positive := 0, true
+	weights := make([]int, len(plan))
+	for i, item := range plan {
+		total += item.DurationMinutes
+		positive = positive && item.DurationMinutes > 0
+		weights[i] = item.DurationMinutes
+	}
+	if total != minutes || !positive {
+		for i, duration := range fitDurations(weights, minutes) {
+			plan[i].DurationMinutes = duration
+		}
+	}
+	if err := Validate(plan, minutes); err != nil {
+		return nil, err
+	}
+	return plan, nil
+}
+
+// fitDurations turns relative weights into positive whole-minute durations that
+// sum exactly to total, keeping proportions as close as possible. Durations use
+// 5-minute steps when total allows it so schedules read cleanly. It returns nil
+// when there are no weights or more weights than minutes.
+func fitDurations(weights []int, total int) []int {
+	n := len(weights)
+	if n == 0 || total < n {
+		return nil
+	}
+	step := 1
+	if total%5 == 0 && total/5 >= n {
+		step = 5
+	}
+	units := total / step
+	clamped := make([]int, n)
+	sum := 0
+	for i, weight := range weights {
+		clamped[i] = min(max(weight, 1), 24*60)
+		sum += clamped[i]
+	}
+	result := make([]int, n)
+	assigned := 0
+	for i, weight := range clamped {
+		result[i] = max(weight*units/sum, 1)
+		assigned += result[i]
+	}
+	// shortfall is how far an activity sits below its exact share, scaled by sum.
+	shortfall := func(i int) int { return clamped[i]*units - result[i]*sum }
+	for ; assigned < units; assigned++ {
+		best := 0
+		for i := range result {
+			if shortfall(i) > shortfall(best) {
+				best = i
+			}
+		}
+		result[best]++
+	}
+	for ; assigned > units; assigned-- {
+		best := -1
+		for i := range result {
+			if result[i] > 1 && (best < 0 || shortfall(i) < shortfall(best)) {
+				best = i
+			}
+		}
+		result[best]--
+	}
+	for i := range result {
+		result[i] *= step
+	}
+	return result
+}
+
+func titleKey(title string) string {
+	var b strings.Builder
+	space := true
+	for _, r := range title {
+		switch {
+		case unicode.IsLetter(r) || unicode.IsNumber(r):
+			b.WriteRune(unicode.ToLower(r))
+			space = false
+		case unicode.IsSpace(r) || unicode.IsPunct(r) || unicode.IsSymbol(r):
+			if !space {
+				b.WriteByte(' ')
+				space = true
+			}
+		}
+	}
+	return strings.TrimSpace(b.String())
+}
+
+func titleSet(titles []string) map[string]bool {
+	set := make(map[string]bool, len(titles))
+	for _, title := range titles {
+		set[titleKey(title)] = true
+	}
+	return set
 }

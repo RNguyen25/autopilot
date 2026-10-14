@@ -19,12 +19,25 @@ npm run dev
 
 Open [localhost:3000](http://localhost:3000). The API listens on port 8080 by default. Without an API key it uses a small local activity catalog, so the full flow works immediately and the UI labels its output **Demo plan**. You can also run the web app alone: if the local API is unreachable, it uses a browser-side demo catalog for a working preview. The Go API remains the source for AI-backed plans and server-side validation.
 
-For AI generation, set `OPENAI_API_KEY` in the API process environment before `go run .`. Optionally set `OPENAI_MODEL` (default `gpt-4o-mini`). The key stays on the server. The API validates the generated activity durations and returns a clear error if they do not fill the block exactly. It does not silently substitute demo activities when an AI request fails.
+For AI generation, set `OPENAI_API_KEY` in the API process environment before `go run .` (PowerShell: `$env:OPENAI_API_KEY="sk-..."`). Optionally set `OPENAI_MODEL` (default `gpt-4o-mini`). The key stays on the server.
+
+### Generation
+
+`api/internal/generator` drafts plans. Its small Lazy catalog (`catalog.go`) drives the local demo generator and grounds the OpenAI prompt (`prompt.go`). `openai.go` calls the Responses API with a strict JSON schema, so the model returns `title`, `description`, and `duration_minutes` for each activity. The generator drops vetoed or blank activities; veto matching strips punctuation and enforces exact normalized titles, while avoiding close variants is best effort through the prompt. If the model's durations miss the requested total, it rescales them proportionally, using 5-minute steps when possible, so they fill the block exactly. The API still validates every plan. OpenAI failures return a readable error, and the API never substitutes demo activities.
+
+To check generation against the real API without the web app, ask for a three-hour plan:
+
+```sh
+cd api
+OPENAI_API_KEY=sk-... OPENAI_LIVE_TEST=1 go test ./internal/generator -run TestOpenAILive -count=1 -v
+```
 
 Optional configuration:
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
+| `OPENAI_API_KEY` | unset | Enables AI generation; server only |
+| `OPENAI_MODEL` | `gpt-4o-mini` | OpenAI model for generation |
 | `PORT` | `8080` | Go API port |
 | `WEB_ORIGIN` | `http://localhost:3000` | Allowed browser origin |
 | `NEXT_PUBLIC_API_URL` | `http://localhost:8080` | Browser URL for the API |
