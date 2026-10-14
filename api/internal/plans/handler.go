@@ -41,6 +41,7 @@ type generateRequest struct {
 	EndTime          string     `json:"end_time"`
 	LockedActivities []activity `json:"locked_activities"`
 	ExcludedTitles   []string   `json:"excluded_titles"`
+	PreviousTitles   []string   `json:"previous_titles"`
 	Mode             string     `json:"mode"`
 }
 
@@ -201,7 +202,7 @@ func (h *handler) generate(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "Choose a block between 30 minutes and 8 hours.")
 		return
 	}
-	if len(input.LockedActivities) > maxLockedItems || len(input.ExcludedTitles) > maxExcluded {
+	if len(input.LockedActivities) > maxLockedItems || len(input.ExcludedTitles) > maxExcluded || len(input.PreviousTitles) > maxExcluded {
 		writeError(w, http.StatusBadRequest, "Too many activities were supplied.")
 		return
 	}
@@ -223,7 +224,7 @@ func (h *handler) generate(w http.ResponseWriter, r *http.Request) {
 
 	ctx, cancel := context.WithTimeout(r.Context(), h.timeout)
 	defer cancel()
-	activities, err := h.fill(ctx, selected, start, end, locked, input.ExcludedTitles)
+	activities, err := h.fill(ctx, selected, start, end, locked, input.ExcludedTitles, input.PreviousTitles)
 	if err != nil {
 		if errors.Is(err, context.DeadlineExceeded) || errors.Is(ctx.Err(), context.DeadlineExceeded) {
 			writeError(w, http.StatusGatewayTimeout, "Plan generation timed out. Try again.")
@@ -284,12 +285,12 @@ func validateLocked(input []activity, start, end int) ([]activity, error) {
 	return locked, nil
 }
 
-func (h *handler) fill(ctx context.Context, g generator.Generator, start, end int, locked []activity, excluded []string) ([]activity, error) {
+func (h *handler) fill(ctx context.Context, g generator.Generator, start, end int, locked []activity, excluded, previous []string) ([]activity, error) {
 	result := make([]activity, 0, len(locked)+8)
 	cursor := start
 	for _, item := range locked {
 		itemStart, _ := parseMinutes(item.StartTime)
-		generated, err := generateGap(ctx, g, itemStart-cursor, cursor, excluded)
+		generated, err := generateGap(ctx, g, itemStart-cursor, cursor, excluded, previous)
 		if err != nil {
 			return nil, err
 		}
@@ -297,7 +298,7 @@ func (h *handler) fill(ctx context.Context, g generator.Generator, start, end in
 		result = append(result, item)
 		cursor, _ = parseMinutes(item.EndTime)
 	}
-	generated, err := generateGap(ctx, g, end-cursor, cursor, excluded)
+	generated, err := generateGap(ctx, g, end-cursor, cursor, excluded, previous)
 	if err != nil {
 		return nil, err
 	}
@@ -305,14 +306,14 @@ func (h *handler) fill(ctx context.Context, g generator.Generator, start, end in
 	return result, nil
 }
 
-func generateGap(ctx context.Context, g generator.Generator, minutes, start int, excluded []string) ([]activity, error) {
+func generateGap(ctx context.Context, g generator.Generator, minutes, start int, excluded, previous []string) ([]activity, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
 	if minutes == 0 {
 		return nil, nil
 	}
-	drafted, err := g.Generate(ctx, minutes, excluded)
+	drafted, err := generator.GenerateFresh(ctx, g, minutes, excluded, previous)
 	if ctxErr := ctx.Err(); ctxErr != nil {
 		return nil, ctxErr
 	}

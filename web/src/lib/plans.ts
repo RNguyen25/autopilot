@@ -41,6 +41,7 @@ type GeneratePlanOptions = {
   endTime: string;
   lockedActivities: Activity[];
   excludedTitles: string[];
+  previousTitles?: string[];
   mode: PlanMode;
 };
 
@@ -167,7 +168,7 @@ function validateActivities(value: unknown, startTime: string, endTime: string):
 }
 
 export async function generatePlan(options: GeneratePlanOptions, signal?: AbortSignal): Promise<PlanResult> {
-  const { startTime, endTime, lockedActivities, excludedTitles, mode } = options;
+  const { startTime, endTime, lockedActivities, excludedTitles, previousTitles = [], mode } = options;
   const { response, body } = await requestJson(
     "/plans/generate",
     {
@@ -178,6 +179,7 @@ export async function generatePlan(options: GeneratePlanOptions, signal?: AbortS
         end_time: endTime,
         locked_activities: lockedActivities,
         excluded_titles: excludedTitles,
+        previous_titles: previousTitles,
         mode,
       }),
     },

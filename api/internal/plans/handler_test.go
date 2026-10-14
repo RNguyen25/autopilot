@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -96,6 +97,39 @@ func TestGenerateFillsGapsAndPreservesLockedContentAndExclusions(t *testing.T) {
 	}
 	if !reflect.DeepEqual(local.calls, wantCalls) {
 		t.Fatalf("generator calls = %#v, want %#v", local.calls, wantCalls)
+	}
+}
+
+func TestRegenerationHistoryAppliesToUnlockedGapsAndPreservesLocks(t *testing.T) {
+	local := &testGenerator{fn: func(_ context.Context, minutes int, _ []string) ([]generator.Activity, error) {
+		return []generator.Activity{{Title: "Fresh option", Description: "Try this activity.", DurationMinutes: minutes}}, nil
+	}}
+	h := NewHandler(Options{Local: local})
+	body := `{"start_time":"10:00","end_time":"10:30","locked_activities":[{"title":"Saved locked activity","description":"Keep this exact text.","start_time":"10:10","end_time":"10:20"}],"excluded_titles":["Hard veto"],"previous_titles":["Old unlocked activity"]}`
+	rr := post(t, h, body)
+	if rr.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200; body: %s", rr.Code, rr.Body.String())
+	}
+	var got generateResponse
+	if err := json.Unmarshal(rr.Body.Bytes(), &got); err != nil {
+		t.Fatal(err)
+	}
+	if len(got.Activities) != 3 || got.Activities[1] != (activity{
+		Title: "Saved locked activity", Description: "Keep this exact text.", StartTime: "10:10", EndTime: "10:20",
+	}) {
+		t.Fatalf("locked content was changed or moved: %#v", got.Activities)
+	}
+	wantExcluded := []string{"Hard veto", "Old unlocked activity"}
+	if len(local.calls) != 2 {
+		t.Fatalf("generator calls = %d, want two unlocked gaps", len(local.calls))
+	}
+	for _, call := range local.calls {
+		if !reflect.DeepEqual(call.excluded, wantExcluded) {
+			t.Errorf("temporary exclusions = %v, want %v", call.excluded, wantExcluded)
+		}
+		if slices.Contains(call.excluded, "Saved locked activity") {
+			t.Errorf("locked title was incorrectly added to temporary exclusions: %v", call.excluded)
+		}
 	}
 }
 
@@ -187,6 +221,14 @@ func TestInvalidModeAndRequestLimitsAreRejected(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	tooManyPrevious := make([]string, maxExcluded+1)
+	for i := range tooManyPrevious {
+		tooManyPrevious[i] = "Previous"
+	}
+	previousBody, err := json.Marshal(generateRequest{StartTime: "10:00", EndTime: "10:30", PreviousTitles: tooManyPrevious})
+	if err != nil {
+		t.Fatal(err)
+	}
 	tests := []struct {
 		name string
 		body string
@@ -194,6 +236,7 @@ func TestInvalidModeAndRequestLimitsAreRejected(t *testing.T) {
 		{name: "unknown mode", body: `{"start_time":"10:00","end_time":"10:30","mode":"fast"}`},
 		{name: "too many locks", body: string(lockBody)},
 		{name: "too many exclusions", body: string(exclusionBody)},
+		{name: "too many previous titles", body: string(previousBody)},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -436,7 +479,7 @@ func TestHandlerUsesOpenAIForAIModeAndKeepsDemoLocal(t *testing.T) {
 	local := &testGenerator{}
 	ai := generator.OpenAI{APIKey: "integration-test-key", BaseURL: mock.URL, Client: mock.Client()}
 	h := NewHandler(Options{Local: local, AI: ai})
-	rr := post(t, h, `{"start_time":"10:00","end_time":"11:00","excluded_titles":["Step outside"],"mode":"ai"}`)
+	rr := post(t, h, `{"start_time":"10:00","end_time":"11:00","excluded_titles":["Step outside"],"previous_titles":["A prior activity"],"mode":"ai"}`)
 	if rr.Code != http.StatusOK {
 		t.Fatalf("AI request status = %d, want 200; body: %s", rr.Code, rr.Body.String())
 	}
@@ -451,8 +494,8 @@ func TestHandlerUsesOpenAIForAIModeAndKeepsDemoLocal(t *testing.T) {
 	if got.Source != "ai" || !reflect.DeepEqual(got.Activities, want) {
 		t.Fatalf("AI response = %#v, want source ai and activities %#v", got, want)
 	}
-	if !strings.Contains(prompt, "exactly 60 minutes") || !strings.Contains(prompt, `"Step outside"`) {
-		t.Fatalf("OpenAI prompt omitted block or excluded title: %q", prompt)
+	if !strings.Contains(prompt, "exactly 60 minutes") || !strings.Contains(prompt, `"Step outside"`) || !strings.Contains(prompt, `"A prior activity"`) {
+		t.Fatalf("OpenAI prompt omitted block or temporary exclusions: %q", prompt)
 	}
 
 	rr = post(t, h, `{"start_time":"10:00","end_time":"11:00","mode":"demo"}`)

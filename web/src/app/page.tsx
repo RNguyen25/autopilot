@@ -27,7 +27,10 @@ const timeLabel = (time: string) => {
 
 const durationLabel = (start: string, end: string) => {
   const duration = minute(end) - minute(start);
-  return duration >= 60 && duration % 60 === 0 ? `${duration / 60} hr` : `${duration} min`;
+  const hours = Math.floor(duration / 60);
+  const minutes = duration % 60;
+  if (hours === 0) return `${minutes} min`;
+  return minutes === 0 ? `${hours} hr` : `${hours} hr ${minutes} min`;
 };
 
 const itemKey = (item: Activity) => JSON.stringify([item.start_time, item.end_time, item.title]);
@@ -107,6 +110,7 @@ export default function Home() {
     lockedActivities: Activity[],
     blockedTitles: string[],
     preserveKeys: Set<string>,
+    previousTitles: string[] = [],
   ) {
     if (loadingRef.current) return;
     const requestId = ++generationIdRef.current;
@@ -124,6 +128,7 @@ export default function Home() {
         endTime: end,
         lockedActivities,
         excludedTitles: blockedTitles,
+        previousTitles,
         mode,
       }, controller.signal);
       if (requestId !== generationIdRef.current) return;
@@ -191,12 +196,12 @@ export default function Home() {
   }
 
   const availabilityMessage = apiState === "checking"
-    ? "Checking the plan API and AI availability."
+    ? "Checking AI availability…"
     : apiState === "unreachable"
-      ? "The plan API can’t be reached. Start the API to create Demo plans and check AI availability."
+      ? "API unavailable. Start the API to make a plan."
       : apiHealth?.ai_available
-        ? "The API is connected and AI mode is available."
-        : "The API is connected, but AI mode is unavailable because no API key is configured.";
+        ? "AI available"
+        : "AI unavailable. Set OPENAI_API_KEY on the API server.";
 
   return (
     <div className="app-shell">
@@ -206,7 +211,6 @@ export default function Home() {
           <span>autopilot</span>
         </Link>
         <div className="header-right">
-          <span className="phase-pill"><span className="status-dot" /> Phase 1 · Lazy mode</span>
           <span className={`connection-pill ${apiState}`} role="status" aria-live="polite">
             <span className="connection-dot" />
             {apiState === "checking" ? "Checking API" : apiState === "connected" ? "API connected" : "API unavailable"}
@@ -226,24 +230,11 @@ export default function Home() {
         {!plan ? (
           <section className="hero" aria-labelledby="heroTitle">
             <div className="hero-copy">
-              <div className="eyebrow"><span className="eyebrow-line" /> A little less deciding</div>
-              <h1 id="heroTitle">Free time,<br /><em>figured out.</em></h1>
-              <p className="hero-lede">Tell us when you’re free. We’ll shape a gentle plan that feels easy to start and even easier to make your own.</p>
-              <div className="hero-points">
-                <div><span className="point-icon">01</span><span>Pick a time block</span></div>
-                <div><span className="point-icon">02</span><span>Get a ready-to-go plan</span></div>
-                <div><span className="point-icon">03</span><span>Make it yours</span></div>
-              </div>
-              <div className="privacy-note"><span aria-hidden="true">⌁</span><span>No account or calendar setup.</span></div>
+              <h1 id="heroTitle">Free time,<br /><em>planned.</em></h1>
             </div>
 
             <form className="setup-card" onSubmit={onGenerate} aria-busy={loading}>
-              <div className="card-topline">
-                <span className="card-kicker">YOUR NEXT FREE BLOCK</span>
-                <span className="sparkle" aria-hidden="true">✦</span>
-              </div>
-              <h2>Let’s make a plan.</h2>
-              <p className="card-subtitle">Just choose a start and end time.</p>
+              <h2>Set your time</h2>
 
               <div className="field-grid">
                 <label className="field">
@@ -257,17 +248,16 @@ export default function Home() {
               </div>
 
               <div className="block-preview" aria-live="polite">
-                <span>{validBlock ? `A ${durationLabel(start, end)} block, just for you.` : "Choose 30 minutes to 8 hours on the same day."}</span>
-                <span aria-hidden="true">✧</span>
+                <span>{validBlock ? durationLabel(start, end) : "Choose 30 minutes to 8 hours."}</span>
               </div>
 
               <fieldset className="mode-group" disabled={loading}>
-                <legend className="group-label">Choose a plan mode</legend>
+                <legend className="group-label">Mode</legend>
                 <div className="mode-options">
                   <label className={`mode-option${mode === "demo" ? " selected" : ""}`}>
                     <input type="radio" name="mode" value="demo" checked={mode === "demo"} onChange={() => setMode("demo")} />
                     <span className="mode-icon" aria-hidden="true">☁</span>
-                    <span className="mode-option-copy"><strong>Demo</strong><small>A ready-to-show plan from the API.</small></span>
+                    <span className="mode-option-copy"><strong>Demo</strong><small>Sample ideas</small></span>
                     <span className="mode-check" aria-hidden="true">{mode === "demo" ? "✓" : ""}</span>
                   </label>
                   <label className={`mode-option${mode === "ai" ? " selected" : ""}${apiState !== "connected" || !apiHealth?.ai_available ? " unavailable" : ""}`}>
@@ -280,7 +270,7 @@ export default function Home() {
                       disabled={apiState !== "connected" || !apiHealth?.ai_available}
                     />
                     <span className="mode-icon ai-icon" aria-hidden="true">✦</span>
-                    <span className="mode-option-copy"><strong>AI</strong><small>Fresh ideas generated for this block.</small></span>
+                    <span className="mode-option-copy"><strong>AI</strong><small>New ideas for this block</small></span>
                     <span className="mode-check" aria-hidden="true">{mode === "ai" ? "✓" : ""}</span>
                   </label>
                 </div>
@@ -289,10 +279,9 @@ export default function Home() {
 
               {error && <p className="error-message" role="alert">{error}</p>}
               <button className="primary-button" type="submit" disabled={loading || !validBlock}>
-                <span>{loading ? "Making your plan…" : mode === "ai" ? "Make my AI plan" : "Make my plan"}</span>
+                <span>{loading ? "Making plan…" : mode === "ai" ? "Make AI plan" : "Make plan"}</span>
                 <span aria-hidden="true">{loading ? "◌" : "→"}</span>
               </button>
-              <p className="card-footnote">No account. No calendar setup. Just your next step.</p>
             </form>
           </section>
         ) : (
@@ -305,25 +294,23 @@ export default function Home() {
                   onClick={() => { setPlan(null); setError(""); }}
                   disabled={loading}
                 >
-                  <span aria-hidden="true">←</span> Back to setup
+                  <span aria-hidden="true">←</span> Change time
                 </button>
-                <div className="eyebrow"><span className="eyebrow-line" /> YOUR PLAN IS READY</div>
-                <h1 id="planTitle">A little plan for<br /><em>your free time.</em></h1>
-                <p className="plan-intro">From {timeLabel(start)} to {timeLabel(end)}. Take it one moment at a time.</p>
+                <h1 id="planTitle">Your plan</h1>
+                <p className="plan-intro">{timeLabel(start)} – {timeLabel(end)}</p>
               </div>
               <div className="plan-summary">
                 <span className="summary-icon">{source === "ai" ? "✦" : "☁"}</span>
-                <span><strong>{mode === "ai" ? "AI mode" : "Demo mode"}</strong><small>{durationLabel(start, end)} · {source === "ai" ? "Generated by AI" : "Demo plan"}</small></span>
+                <span><strong>{source === "ai" ? "AI" : "Demo"}</strong><small>{durationLabel(start, end)}</small></span>
               </div>
             </div>
 
             <div className="plan-layout">
               <div className={`timeline-panel${wholePlanLocked ? " locked" : ""}`}>
                 <div className="panel-heading">
-                  <div><span className="section-kicker">YOUR TIMELINE</span><h2>One thing at a time.</h2></div>
-                  <span className="total-pill">{durationLabel(start, end)}</span>
+                  <h2>Timeline</h2>
                 </div>
-                {wholePlanLocked && <div className="locked-banner" role="status">✓ Plan locked in. Enjoy your time.</div>}
+                {wholePlanLocked && <div className="locked-banner" role="status">✓ Plan locked in.</div>}
 
                 <div className="timeline" aria-live="polite">
                   {plan.map((item, index) => (
@@ -340,7 +327,7 @@ export default function Home() {
                           <div className="activity-controls">
                             <button type="button" onClick={() => toggleLock(item)} disabled={loading}>{isLocked(item) ? "✓ Locked" : "Lock"}</button>
                             <button type="button" onClick={() => setEditing({ index, originalKey: itemKey(item), title: item.title, description: item.description })} disabled={loading}>Edit</button>
-                            {!isLocked(item) && <button className="veto" type="button" onClick={() => veto(item)} disabled={loading}>Veto</button>}
+                            {!isLocked(item) && <button className="replace" type="button" aria-label={`Replace ${item.title}`} onClick={() => veto(item)} disabled={loading}>Replace</button>}
                           </div>
                         )}
                       </div>
@@ -349,7 +336,6 @@ export default function Home() {
                   <div className="timeline-end">
                     <time dateTime={end}>{timeLabel(end)}</time>
                     <span className="end-node" />
-                    <span>Your time is yours again.</span>
                   </div>
                 </div>
 
@@ -363,7 +349,8 @@ export default function Home() {
                     type="button"
                     onClick={() => {
                       const retained = plan.filter(isLocked);
-                      void runGeneration(retained, excludedTitles, new Set(retained.map(itemKey)));
+                      const previousTitles = plan.filter((item) => !isLocked(item)).map((item) => item.title);
+                      void runGeneration(retained, excludedTitles, new Set(retained.map(itemKey)), previousTitles);
                     }}
                     disabled={wholePlanLocked || loading}
                   >
@@ -372,30 +359,17 @@ export default function Home() {
                 </div>
               </div>
 
-              <aside className="side-panel">
-                <div className="side-art" aria-hidden="true"><span className="side-orbit orbit-a" /><span className="side-orbit orbit-b" /><span className="side-sun">✦</span></div>
-                <span className="section-kicker">A GENTLE REMINDER</span>
-                <h3>Plans can change.<br />That’s the point.</h3>
-                <p>Veto anything that doesn’t fit, lock what you love, or edit the details. This time is yours.</p>
-                <div className="side-divider" />
-                <div className="side-tip"><span>✳</span><p>Small steps count. A good plan leaves room to breathe.</p></div>
-              </aside>
             </div>
           </section>
         )}
       </main>
-
-      <footer>
-        <span>autopilot <span className="footer-dot">·</span> Make space for your day.</span>
-        <span>Made for the moments in between.</span>
-      </footer>
 
       {editing && (
         <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget && !loading) setEditing(null); }}>
           <div className="edit-modal" role="dialog" aria-modal="true" aria-labelledby="editTitle">
             <form onSubmit={saveEdit}>
               <div className="dialog-header">
-                <div><span className="section-kicker">MAKE IT YOURS</span><h2 id="editTitle">Edit this moment</h2></div>
+                <div><h2 id="editTitle">Edit activity</h2></div>
                 <button className="icon-button" type="button" aria-label="Close" onClick={() => setEditing(null)} disabled={loading}>×</button>
               </div>
               <label className="field">
@@ -406,7 +380,7 @@ export default function Home() {
                 <span>Description</span>
                 <input maxLength={180} value={editing.description} onChange={(event) => setEditing({ ...editing, description: event.target.value })} required disabled={loading} />
               </label>
-              <p className="dialog-hint">Your times stay in place. Edited moments stay locked during regeneration.</p>
+              <p className="dialog-hint">Times stay fixed; saved edits stay locked.</p>
               <div className="dialog-actions">
                 <button className="secondary-button" type="button" onClick={() => setEditing(null)} disabled={loading}>Cancel</button>
                 <button className="primary-button" type="submit" disabled={loading}><span>Save changes</span></button>

@@ -8,6 +8,9 @@ import (
 	"unicode"
 )
 
+// ErrNoActivities indicates that no catalog entries remain after exclusions.
+var ErrNoActivities = errors.New("no activities remain after vetoes")
+
 // Activity is one drafted plan item. The API turns durations into clock times.
 type Activity struct {
 	Title           string `json:"title"`
@@ -26,6 +29,12 @@ type Generator interface {
 type Local struct{}
 
 func (Local) Generate(ctx context.Context, minutes int, excluded []string) ([]Activity, error) {
+	return generateLocal(ctx, minutes, excluded, func(pool []Activity) {
+		rand.Shuffle(len(pool), func(i, j int) { pool[i], pool[j] = pool[j], pool[i] })
+	})
+}
+
+func generateLocal(ctx context.Context, minutes int, excluded []string, shuffle func([]Activity)) ([]Activity, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -40,7 +49,7 @@ func (Local) Generate(ctx context.Context, minutes int, excluded []string) ([]Ac
 		}
 	}
 	if len(pool) == 0 {
-		return nil, errors.New("no activities remain after vetoes")
+		return nil, ErrNoActivities
 	}
 	count := (minutes + 44) / 45
 	if minutes >= 75 && count < 3 {
@@ -53,34 +62,10 @@ func (Local) Generate(ctx context.Context, minutes int, excluded []string) ([]Ac
 		count = len(pool)
 	}
 	count = min(count, maxActivities)
-	rand.Shuffle(len(pool), func(i, j int) { pool[i], pool[j] = pool[j], pool[i] })
-	chosen := make([]Activity, 0, count)
-	take := func(title string) (Activity, bool) {
-		for index, item := range pool {
-			if item.Title == title {
-				pool = append(pool[:index], pool[index+1:]...)
-				return item, true
-			}
-		}
-		return Activity{}, false
+	if shuffle != nil {
+		shuffle(pool)
 	}
-	if count > 1 {
-		if opener, ok := take("Ease into it"); ok {
-			chosen = append(chosen, opener)
-		}
-	}
-	closer, hasCloser := Activity{}, false
-	if count >= 3 {
-		closer, hasCloser = take("Wind down")
-	}
-	for len(chosen) < count {
-		if hasCloser && len(chosen) == count-1 {
-			chosen = append(chosen, closer)
-			break
-		}
-		chosen = append(chosen, pool[0])
-		pool = pool[1:]
-	}
+	chosen := append([]Activity(nil), pool[:count]...)
 	weights := make([]int, len(chosen))
 	for i, item := range chosen {
 		weights[i] = item.DurationMinutes
@@ -89,6 +74,65 @@ func (Local) Generate(ctx context.Context, minutes int, excluded []string) ([]Ac
 		chosen[i].DurationMinutes = duration
 	}
 	return chosen, nil
+}
+
+// GenerateFresh asks for new titles by temporarily treating previous as
+// exclusions. Local generation can reuse its pool after hard vetoes when
+// history alone exhausts it; other generator errors are returned unchanged.
+func GenerateFresh(ctx context.Context, g Generator, minutes int, excluded, previous []string) ([]Activity, error) {
+	if len(previous) == 0 {
+		return g.Generate(ctx, minutes, excluded)
+	}
+	avoid := make([]string, 0, len(excluded)+len(previous))
+	avoid = append(avoid, excluded...)
+	avoid = append(avoid, previous...)
+	plan, err := g.Generate(ctx, minutes, avoid)
+	if err == nil || !errors.Is(err, ErrNoActivities) || !isLocal(g) {
+		return plan, err
+	}
+
+	plan, err = g.Generate(ctx, minutes, excluded)
+	if err != nil {
+		return nil, err
+	}
+	if sameTitles(plan, previous) {
+		varyOrder(plan)
+	}
+	return plan, nil
+}
+
+func isLocal(g Generator) bool {
+	switch g.(type) {
+	case Local, *Local:
+		return true
+	default:
+		return false
+	}
+}
+
+func sameTitles(plan []Activity, titles []string) bool {
+	if len(plan) != len(titles) {
+		return false
+	}
+	for i, item := range plan {
+		if titleKey(item.Title) != titleKey(titles[i]) {
+			return false
+		}
+	}
+	return true
+}
+
+func varyOrder(plan []Activity) {
+	if len(plan) < 2 {
+		return
+	}
+	first := titleKey(plan[0].Title)
+	for i := 1; i < len(plan); i++ {
+		if titleKey(plan[i].Title) != first {
+			plan[0], plan[i] = plan[i], plan[0]
+			return
+		}
+	}
 }
 
 func Validate(activities []Activity, minutes int) error {

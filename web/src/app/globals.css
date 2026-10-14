@@ -35,3 +35,15 @@
 .error-message{white-space:pre-line}
 @media(max-width:700px){.site-header{gap:10px}.header-right{gap:6px}.phase-pill{display:none}.connection-pill{padding:8px 9px;font-size:10px}.connection-retry{font-size:10px}}
 @media(max-width:460px){.mode-options{grid-template-columns:1fr}.mode-option{padding:10px 12px}.site-header{align-items:center}.connection-pill{font-size:0;gap:0;padding:8px}.connection-pill .connection-dot{width:8px;height:8px}}
+
+.plan-layout{grid-template-columns:minmax(0,1fr)}
+.plan-heading{margin-bottom:30px}
+.plan-heading h1{margin:16px 0 8px}
+.back-button{margin-bottom:18px}
+.hero-copy{padding-bottom:0}
+.hero h1{margin-bottom:0}
+.setup-card h2{margin:0 0 24px}
+.block-preview{justify-content:flex-start}
+.activity-controls button.replace:hover{color:#d27878}
+@media(max-width:960px){.hero{grid-template-columns:minmax(0,1fr);max-width:760px}}
+@media(max-width:600px){.setup-card h2{margin-bottom:20px}}

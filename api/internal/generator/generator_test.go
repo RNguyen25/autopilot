@@ -2,6 +2,7 @@ package generator
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"strings"
 	"testing"
@@ -77,15 +78,37 @@ func TestValidateRejectsOversizedAndOverflowingPlans(t *testing.T) {
 	}
 }
 
-func TestLocalThreeHourPlanReadsCleanly(t *testing.T) {
-	plan, err := Local{}.Generate(context.Background(), 180, nil)
+func TestLocalShuffleCanPlaceCatalogItemsAnywhere(t *testing.T) {
+	plan, err := generateLocal(context.Background(), 180, nil, func(pool []Activity) {
+		priority := []string{"Make a cozy drink", "Ease into it", "Wind down", "Step outside"}
+		byTitle := make(map[string]Activity, len(pool))
+		for _, item := range pool {
+			byTitle[item.Title] = item
+		}
+		ordered := make([]Activity, 0, len(pool))
+		used := make(map[string]bool, len(priority))
+		for _, title := range priority {
+			ordered = append(ordered, byTitle[title])
+			used[title] = true
+		}
+		for _, item := range pool {
+			if !used[item.Title] {
+				ordered = append(ordered, item)
+			}
+		}
+		copy(pool, ordered)
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if plan[0].Title != "Ease into it" || plan[len(plan)-1].Title != "Wind down" {
-		t.Errorf("plan should open gently and wind down: %v", plan)
+	want := []string{"Make a cozy drink", "Ease into it", "Wind down", "Step outside"}
+	if len(plan) != len(want) {
+		t.Fatalf("plan has %d activities, want %d: %v", len(plan), len(want), plan)
 	}
-	for _, item := range plan {
+	for i, item := range plan {
+		if item.Title != want[i] {
+			t.Errorf("plan title at %d = %q, want %q; plan: %v", i, item.Title, want[i], plan)
+		}
 		if item.DurationMinutes%5 != 0 {
 			t.Errorf("duration %d is not a 5-minute step", item.DurationMinutes)
 		}
@@ -106,8 +129,92 @@ func TestLocalSkipsExcludedTitles(t *testing.T) {
 	if len(plan) != 1 || plan[0].Title != "Read a few pages" || plan[0].DurationMinutes != 180 {
 		t.Errorf("unexpected plan %v", plan)
 	}
-	if _, err := (Local{}).Generate(context.Background(), 180, append(excluded, "read a few pages")); err == nil {
+	if _, err := (Local{}).Generate(context.Background(), 180, append(excluded, "read a few pages")); !errors.Is(err, ErrNoActivities) {
 		t.Error("expected an error when every activity is vetoed")
+	}
+}
+
+func TestGenerateFreshAvoidsPreviousTitlesWhenAlternativesRemain(t *testing.T) {
+	previous := []string{"Ease into it", "Read a few pages"}
+	plan, err := GenerateFresh(context.Background(), Local{}, 90, nil, previous)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := Validate(plan, 90); err != nil {
+		t.Fatalf("invalid plan %v: %v", plan, err)
+	}
+	for _, item := range plan {
+		if slices.Contains(previous, item.Title) {
+			t.Errorf("fresh plan reused previous title %q", item.Title)
+		}
+	}
+}
+
+func TestGenerateFreshFallsBackOnlyAfterHistoryExhaustsLocalPool(t *testing.T) {
+	allowed := []string{catalog[0].Title, catalog[1].Title}
+	excluded := make([]string, 0, len(catalog)-len(allowed))
+	for _, item := range catalog {
+		if !slices.Contains(allowed, item.Title) {
+			excluded = append(excluded, item.Title)
+		}
+	}
+	originalExcluded := slices.Clone(excluded)
+	plan, err := GenerateFresh(context.Background(), Local{}, 60, excluded, allowed)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(excluded, originalExcluded) {
+		t.Fatalf("GenerateFresh mutated hard exclusions: %v", excluded)
+	}
+	if err := Validate(plan, 60); err != nil {
+		t.Fatalf("invalid fallback plan %v: %v", plan, err)
+	}
+	gotTitles := []string{plan[0].Title, plan[1].Title}
+	if !slices.Equal(gotTitles, allowed) && !(gotTitles[0] == allowed[1] && gotTitles[1] == allowed[0]) {
+		t.Fatalf("fallback ignored hard exclusions: got %v, allowed %v", gotTitles, allowed)
+	}
+	if slices.Equal(gotTitles, allowed) {
+		t.Fatalf("fallback kept the prior ordering %v", gotTitles)
+	}
+
+	onlyAllowed := []string{catalog[2].Title}
+	onlyExcluded := make([]string, 0, len(catalog)-1)
+	for _, item := range catalog {
+		if item.Title != onlyAllowed[0] {
+			onlyExcluded = append(onlyExcluded, item.Title)
+		}
+	}
+	single, err := GenerateFresh(context.Background(), Local{}, 30, onlyExcluded, onlyAllowed)
+	if err != nil || len(single) != 1 || single[0].Title != onlyAllowed[0] {
+		t.Fatalf("single remaining candidate = %v, %v", single, err)
+	}
+}
+
+func TestGenerateFreshDoesNotHideExhaustedHardVetoes(t *testing.T) {
+	excluded := make([]string, 0, len(catalog))
+	for _, item := range catalog {
+		excluded = append(excluded, item.Title)
+	}
+	if _, err := GenerateFresh(context.Background(), Local{}, 30, excluded, []string{"previous"}); !errors.Is(err, ErrNoActivities) {
+		t.Fatalf("error = %v, want ErrNoActivities", err)
+	}
+}
+
+type testGeneratorFunc func(context.Context, int, []string) ([]Activity, error)
+
+func (f testGeneratorFunc) Generate(ctx context.Context, minutes int, excluded []string) ([]Activity, error) {
+	return f(ctx, minutes, excluded)
+}
+
+func TestGenerateFreshDoesNotRetryNonLocalGeneratorErrors(t *testing.T) {
+	calls := 0
+	g := testGeneratorFunc(func(context.Context, int, []string) ([]Activity, error) {
+		calls++
+		return nil, ErrNoActivities
+	})
+	_, err := GenerateFresh(context.Background(), g, 30, nil, []string{"previous"})
+	if !errors.Is(err, ErrNoActivities) || calls != 1 {
+		t.Fatalf("GenerateFresh returned %v after %d calls, want one unchanged error", err, calls)
 	}
 }
 
@@ -141,6 +248,9 @@ func TestInstructionsIncludeCatalog(t *testing.T) {
 	for _, item := range catalog {
 		if !strings.Contains(instructions, item.Title) {
 			t.Errorf("instructions are missing %q", item.Title)
+		}
+		if words := len(strings.Fields(item.Description)); words > 12 {
+			t.Errorf("catalog description for %q has %d words, want at most 12", item.Title, words)
 		}
 	}
 }

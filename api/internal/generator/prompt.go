@@ -28,7 +28,7 @@ var planSchema = map[string]any{
 				"required":             []string{"title", "description", "duration_minutes"},
 				"properties": map[string]any{
 					"title":            map[string]any{"type": "string", "description": "Short activity name, 2 to 6 words."},
-					"description":      map[string]any{"type": "string", "description": "One friendly sentence addressed to the user."},
+				"description":      map[string]any{"type": "string", "description": "Concrete one-sentence description, at most 12 words."},
 					"duration_minutes": map[string]any{"type": "integer", "description": "Whole minutes, at least 1."},
 				},
 			},
@@ -42,10 +42,10 @@ func buildInstructions() string {
 
 Rules:
 - Return the activities in the order they should happen, as one continuous block.
-- Give each activity a short title (2 to 6 words) and a one-sentence description written directly to the user in a warm, plain tone.
+- Give each activity a short title (2 to 6 words) and a concrete one-sentence description of at most 12 words. Avoid motivational filler.
 - duration_minutes is a whole number. Keep each activity at least 5 minutes long when the block allows it.
 - The duration_minutes values must add up to exactly the requested total. Add them up before answering.
-- Start gently. When the block is an hour or longer, end with a calm wind-down.
+- Vary the activity order; do not reserve a particular title for the beginning or end.
 - Never suggest a vetoed activity or a close variant of one.
 - No shopping, errands, workouts, social plans, travel, paid services, app or calendar setup, or anything that needs preparation.
 - No emoji.
