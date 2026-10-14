@@ -1,394 +1,415 @@
 "use client";
 
-import Link from "next/link";
-import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { generatePlan, getApiHealth, type Activity } from "../lib/plans";
+import { fitRemaining } from "../lib/adaptive-plan";
+import WellbeingStudio from "../components/WellbeingStudio";
 import {
-  generatePlan,
-  getApiHealth,
-  PlanApiError,
-  type Activity,
-  type ApiHealth,
-  type PlanMode,
-} from "../lib/plans";
+  MODES, formatDuration, formatTime, generateLocalPlan, minutesToTime, parsePriorities,
+  timeToMinutes, type Budget, type DayMode, type Energy, type Place,
+} from "../lib/local-planner";
 
-type ApiState = "checking" | "connected" | "unreachable";
-type Editing = { index: number; originalKey: string; title: string; description: string };
-
-const minute = (time: string) => {
-  const [hour, minutes] = time.split(":").map(Number);
-  return hour * 60 + minutes;
+type Item = Activity & { id: string; locked: boolean; status: "pending" | "done" | "skipped" };
+type Feedback = { fit: number; energy: number; reuse: boolean };
+type Session = {
+  id: string; createdAt: number; mode: DayMode; start: string; end: string;
+  source: "curated" | "ai"; phase: "review" | "running" | "complete";
+  items: Item[]; priorities: string; budget: Budget; energy: Energy; place?: Place;
+  excludedTitles?: string[]; feedback?: Feedback; updatedAt?: number;
+  activeItemId?: string; timerStartedAt?: number; timerElapsedMs?: number; reminders?: boolean;
 };
-
-const timeLabel = (time: string) => {
-  const [hour, minutes] = time.split(":").map(Number);
-  const twelveHour = hour % 12 || 12;
-  return `${twelveHour}:${String(minutes).padStart(2, "0")} ${hour < 12 ? "AM" : "PM"}`;
-};
-
-const durationLabel = (start: string, end: string) => {
-  const duration = minute(end) - minute(start);
-  const hours = Math.floor(duration / 60);
-  const minutes = duration % 60;
-  if (hours === 0) return `${minutes} min`;
-  return minutes === 0 ? `${hours} hr` : `${hours} hr ${minutes} min`;
-};
-
-const itemKey = (item: Activity) => JSON.stringify([item.start_time, item.end_time, item.title]);
-
-function planErrorMessage(error: unknown): string {
-  if (!(error instanceof PlanApiError)) {
-    return error instanceof Error ? error.message : "Something went wrong. Try again.";
-  }
-  if (error.kind === "network") return "The plan API can’t be reached. Check the connection, then try again.";
-  if (error.kind === "timeout") return "The plan took longer than 30 seconds to generate. Try again.";
-  return error.message;
+type Editor = { id: string; title: string; description: string };
+const STORE = "autopilot-product-v1";
+const itemKey = (item: Activity) => [item.start_time, item.end_time, item.title, item.description].join("|");
+const id = () => crypto.randomUUID();
+const modeInfo = (mode: DayMode) => MODES.find((item) => item.id === mode) ?? MODES[0];
+function suggestedTimes() {
+  const now = new Date();
+  let next = Math.ceil((now.getHours() * 60 + now.getMinutes() + 5) / 15) * 15;
+  if (next + 120 > 24 * 60) next = 9 * 60;
+  const time = (value: number) => String(Math.floor(value / 60)).padStart(2, "0") + ":" + String(value % 60).padStart(2, "0");
+  return { start: time(next), end: time(next + 120) };
 }
 
 export default function Home() {
+  const [tab, setTab] = useState<"plan" | "reset" | "history">("plan");
   const [start, setStart] = useState("14:00");
-  const [end, setEnd] = useState("15:30");
-  const [mode, setMode] = useState<PlanMode>("demo");
-  const [plan, setPlan] = useState<Activity[] | null>(null);
-  const [source, setSource] = useState<PlanMode>("demo");
-  const [lockedKeys, setLockedKeys] = useState<string[]>([]);
-  const [excludedTitles, setExcludedTitles] = useState<string[]>([]);
-  const [loading, setLoading] = useState(false);
+  const [end, setEnd] = useState("16:00");
+  const [mode, setMode] = useState<DayMode>("lazy");
+  const [priorities, setPriorities] = useState("");
+  const [budget, setBudget] = useState<Budget>("free");
+  const [energy, setEnergy] = useState<Energy>("low");
+  const [place, setPlace] = useState<Place>("anywhere");
+  const [useAI, setUseAI] = useState(false);
+  const [aiAvailable, setAiAvailable] = useState(false);
+  const [session, setSession] = useState<Session | null>(null);
+  const [history, setHistory] = useState<Session[]>([]);
+  const [ready, setReady] = useState(false);
+  const [working, setWorking] = useState(false);
   const [error, setError] = useState("");
-  const [editing, setEditing] = useState<Editing | null>(null);
-  const [wholePlanLocked, setWholePlanLocked] = useState(false);
-  const [apiState, setApiState] = useState<ApiState>("checking");
-  const [apiHealth, setApiHealth] = useState<ApiHealth | null>(null);
-
-  const loadingRef = useRef(false);
-  const generationIdRef = useRef(0);
-  const generationControllerRef = useRef<AbortController | null>(null);
-  const healthRequestIdRef = useRef(0);
-  const healthControllerRef = useRef<AbortController | null>(null);
-
-  const refreshApiHealth = useCallback(async () => {
-    const requestId = ++healthRequestIdRef.current;
-    healthControllerRef.current?.abort();
-    const controller = new AbortController();
-    healthControllerRef.current = controller;
-
-    try {
-      const health = await getApiHealth(controller.signal);
-      if (requestId !== healthRequestIdRef.current) return;
-      setApiHealth(health);
-      setApiState("connected");
-    } catch (cause) {
-      if (requestId !== healthRequestIdRef.current || (cause instanceof PlanApiError && cause.kind === "aborted")) return;
-      setApiHealth(null);
-      setApiState("unreachable");
-    } finally {
-      if (requestId === healthRequestIdRef.current) healthControllerRef.current = null;
-    }
-  }, []);
+  const [editing, setEditing] = useState<Editor | null>(null);
+  const [fit, setFit] = useState(0);
+  const [energyRating, setEnergyRating] = useState(0);
+  const [reuse, setReuse] = useState<boolean | null>(null);
+  const [now, setNow] = useState(0);
+  const [reminderMessage, setReminderMessage] = useState("");
+  const [rescueMessage, setRescueMessage] = useState("");
+  const [previousRescue, setPreviousRescue] = useState<Session | null>(null);
+  const [focusOpen, setFocusOpen] = useState(false);
+  const notifiedItem = useRef("");
+  const focusOverlayRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    const initialCheck = window.setTimeout(() => void refreshApiHealth(), 0);
-    return () => {
-      window.clearTimeout(initialCheck);
-      healthRequestIdRef.current += 1;
-      generationIdRef.current += 1;
-      healthControllerRef.current?.abort();
-      generationControllerRef.current?.abort();
-    };
-  }, [refreshApiHealth]);
-
-  const isLocked = (item: Activity) => wholePlanLocked || lockedKeys.includes(itemKey(item));
-  const blockMinutes = minute(end) - minute(start);
-  const validBlock = Number.isFinite(blockMinutes) && blockMinutes >= 30 && blockMinutes <= 480;
-
-  function retryApiHealth() {
-    setApiState("checking");
-    setApiHealth(null);
-    void refreshApiHealth();
-  }
-
-  async function runGeneration(
-    lockedActivities: Activity[],
-    blockedTitles: string[],
-    preserveKeys: Set<string>,
-    previousTitles: string[] = [],
-  ) {
-    if (loadingRef.current) return;
-    const requestId = ++generationIdRef.current;
-    generationControllerRef.current?.abort();
+    const timer = window.setTimeout(() => {
+      try {
+        const saved = JSON.parse(localStorage.getItem(STORE) ?? "null") as { session?: Session; history?: Session[] } | null;
+        const savedHistory = Array.isArray(saved?.history) ? saved.history.slice(0, 20) : [];
+        if (saved?.session && Array.isArray(saved.session.items)) {
+          setSession(saved.session);
+          setMode(saved.session.mode);
+          setStart(saved.session.start);
+          setEnd(saved.session.end);
+          setPriorities(saved.session.priorities ?? "");
+          setBudget(saved.session.budget ?? "free");
+          setEnergy(saved.session.energy ?? "low");
+          setPlace(saved.session.place ?? "anywhere");
+          setUseAI(saved.session.source === "ai");
+          if (saved.session.phase === "complete" && !savedHistory.some((entry) => entry.id === saved.session?.id)) {
+            savedHistory.unshift(saved.session);
+          }
+        } else {
+          const suggested = suggestedTimes();
+          setStart(suggested.start);
+          setEnd(suggested.end);
+        }
+        setHistory(savedHistory.slice(0, 20));
+      } catch { /* Planning still works without browser storage. */ }
+      setReady(true);
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, []);
+  useEffect(() => {
+    if (!ready) return;
+    try { localStorage.setItem(STORE, JSON.stringify({ session, history })); } catch { /* Storage can be disabled. */ }
+  }, [ready, session, history]);
+  useEffect(() => {
     const controller = new AbortController();
-    generationControllerRef.current = controller;
-    loadingRef.current = true;
-    setLoading(true);
+    void getApiHealth(controller.signal).then((health) => setAiAvailable(health.ai_available)).catch(() => setAiAvailable(false));
+    return () => controller.abort();
+  }, []);
+  useEffect(() => {
+    if (session?.phase !== "running" || !session.timerStartedAt) return;
+    const tick = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(tick);
+  }, [session?.phase, session?.timerStartedAt]);
+  useEffect(() => {
+    if (!focusOpen) return;
+    const previousFocus = document.activeElement as HTMLElement | null;
+    focusOverlayRef.current?.querySelector<HTMLButtonElement>(".focus-close")?.focus();
+    const handleKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") { setFocusOpen(false); return; }
+      if (event.key !== "Tab") return;
+      const buttons = Array.from(focusOverlayRef.current?.querySelectorAll<HTMLButtonElement>("button:not(:disabled)") ?? []);
+      if (!buttons.length) return;
+      const first = buttons[0];
+      const last = buttons[buttons.length - 1];
+      if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
+      else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
+    };
+    window.addEventListener("keydown", handleKey);
+    return () => { window.removeEventListener("keydown", handleKey); previousFocus?.focus(); };
+  }, [focusOpen]);
+
+  const minutes = timeToMinutes(end) - timeToMinutes(start);
+  const valid = Number.isFinite(minutes) && minutes >= 30 && minutes <= 480;
+  const chosen = modeInfo(mode);
+  const personalized = Boolean(priorities.trim()) || budget !== "free" || energy !== "low" || place !== "anywhere";
+  const completed = session?.items.filter((item) => item.status === "done").length ?? 0;
+  const handled = session?.items.filter((item) => item.status !== "pending").length ?? 0;
+  const progress = session?.items.length ? Math.round(handled / session.items.length * 100) : 0;
+  const favorites = useMemo(() => history.filter((entry) => entry.feedback && entry.feedback.fit >= 4)
+    .flatMap((entry) => entry.items.filter((item) => item.status === "done").map((item) => item.title)), [history]);
+  const favoriteMode = useMemo(() => {
+    const scores = new Map<DayMode, number>();
+    for (const entry of history) {
+      if (!entry.feedback || entry.feedback.fit < 4 || !entry.feedback.reuse) continue;
+      scores.set(entry.mode, (scores.get(entry.mode) ?? 0) + entry.feedback.fit + entry.items.filter((item) => item.status === "done").length / Math.max(entry.items.length, 1));
+    }
+    return [...scores].sort((a, b) => b[1] - a[1])[0]?.[0];
+  }, [history]);
+  const completedDays = history.filter((entry) => entry.phase === "complete");
+  const totalDone = completedDays.reduce((sum, entry) => sum + entry.items.filter((item) => item.status === "done").length, 0);
+  const totalActivities = completedDays.reduce((sum, entry) => sum + entry.items.length, 0);
+  const active = session?.phase === "running" ? session.items.find((item) => item.id === session.activeItemId && item.status === "pending") ?? session.items.find((item) => item.status === "pending") : undefined;
+  const elapsedMs = session ? (session.timerElapsedMs ?? 0) + (session.timerStartedAt ? Math.max(0, now - session.timerStartedAt) : 0) : 0;
+  const remainingMs = active ? Math.max(0, (timeToMinutes(active.end_time) - timeToMinutes(active.start_time)) * 60000 - elapsedMs) : 0;
+  const remainingLabel = String(Math.floor(remainingMs / 60000)).padStart(2, "0") + ":" + String(Math.floor(remainingMs / 1000) % 60).padStart(2, "0");
+  useEffect(() => {
+    if (!session?.reminders || !active || remainingMs > 0 || notifiedItem.current === active.id) return;
+    notifiedItem.current = active.id;
+    if (typeof Notification !== "undefined" && Notification.permission === "granted") {
+      new Notification("Time for your next step", { body: `${active.title} is ready to wrap up.`, icon: "/icon.svg" });
+    }
+  }, [session?.reminders, active, remainingMs]);
+
+  async function buildPlan(retained: Item[] = [], excluded: string[] = [], previous: string[] = [], existing?: Session, quick?: { mode: DayMode; start: string; end: string }) {
+    if (working) return;
+    const selectedMode = quick?.mode ?? mode;
+    const selectedStart = quick?.start ?? start;
+    const selectedEnd = quick?.end ?? end;
+    const selectedMinutes = timeToMinutes(selectedEnd) - timeToMinutes(selectedStart);
+    if (!Number.isFinite(selectedMinutes) || selectedMinutes < 30 || selectedMinutes > 480) { setError("Choose a same-day block between 30 minutes and 8 hours."); return; }
+    setWorking(true);
     setError("");
-    setEditing(null);
-
     try {
-      const result = await generatePlan({
-        startTime: start,
-        endTime: end,
-        lockedActivities,
-        excludedTitles: blockedTitles,
-        previousTitles,
-        mode,
-      }, controller.signal);
-      if (requestId !== generationIdRef.current) return;
-      setPlan(result.activities);
-      setSource(result.source);
-      setLockedKeys(result.activities.filter((item) => preserveKeys.has(itemKey(item))).map(itemKey));
-      setExcludedTitles(blockedTitles);
-      setWholePlanLocked(false);
+      const fixed: Activity[] = retained.map(({ title, description, start_time, end_time }) => ({ title, description, start_time, end_time }));
+      const vetoes = [...new Set([...(existing?.excludedTitles ?? []), ...excluded])];
+      if (!quick && selectedMode === "lazy" && useAI && !aiAvailable && !personalized) throw new Error("AI needs a running API with an OpenAI key. Choose Curated for an instant plan.");
+      const ai = !quick && selectedMode === "lazy" && useAI && aiAvailable && !personalized;
+      const activities = ai
+        ? (await generatePlan({ startTime: selectedStart, endTime: selectedEnd, lockedActivities: fixed, excludedTitles: vetoes, previousTitles: previous, mode: "ai" })).activities
+        : generateLocalPlan({
+          mode: selectedMode, startTime: selectedStart, endTime: selectedEnd, seed: Date.now() + Math.floor(Math.random() * 1000),
+          lockedActivities: fixed, excludedTitles: vetoes, previousTitles: previous,
+          priorities: parsePriorities(priorities), favoriteTitles: favorites, budget, energy, place,
+        });
+      const old = new Map(retained.map((item) => [itemKey(item), item]));
+      const items: Item[] = activities.map((activity) => old.get(itemKey(activity)) ?? { ...activity, id: id(), locked: false, status: "pending" });
+      setSession({
+        id: existing?.id ?? id(), createdAt: existing?.createdAt ?? Date.now(),
+        mode: selectedMode, start: selectedStart, end: selectedEnd, source: ai ? "ai" : "curated", phase: "review",
+        items, priorities, budget, energy, place, excludedTitles: vetoes, updatedAt: Date.now(),
+      });
+      if (quick) { setMode(selectedMode); setStart(selectedStart); setEnd(selectedEnd); setUseAI(false); }
+      setTab("plan");
     } catch (cause) {
-      if (requestId !== generationIdRef.current || (cause instanceof PlanApiError && cause.kind === "aborted")) return;
-      setError(planErrorMessage(cause));
-      if (cause instanceof PlanApiError && cause.kind === "network") {
-        setApiState("unreachable");
-        setApiHealth(null);
-      }
-    } finally {
-      if (requestId === generationIdRef.current) {
-        loadingRef.current = false;
-        generationControllerRef.current = null;
-        setLoading(false);
-      }
-    }
+      setError(cause instanceof Error ? cause.message : "Something went wrong. Please try again.");
+    } finally { setWorking(false); }
   }
-
-  function onGenerate(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (!validBlock) {
-      setError("Choose a same-day block between 30 minutes and 8 hours.");
-      return;
-    }
-    void runGeneration([], [], new Set());
+  function createPlan(event: FormEvent<HTMLFormElement>) { event.preventDefault(); void buildPlan(); }
+  function quickPlan() {
+    const suggested = suggestedTimes();
+    const recommended = favoriteMode ?? mode;
+    const quickEnd = minutesToTime(timeToMinutes(suggested.start) + 60);
+    void buildPlan([], [], [], undefined, { mode: recommended, start: suggested.start, end: quickEnd });
   }
-
-  function toggleLock(item: Activity) {
-    const key = itemKey(item);
-    setLockedKeys((current) => current.includes(key)
-      ? current.filter((value) => value !== key)
-      : [...current, key]);
+  function updateItem(itemId: string, change: (item: Item) => Item, timestamp: number) {
+    if (!session) return;
+    const items = session.items.map((item) => item.id === itemId ? change(item) : item);
+    const nextActive = items.find((item) => item.id === session.activeItemId && item.status === "pending") ?? items.find((item) => item.status === "pending");
+    const activeChanged = session.phase === "running" && nextActive?.id !== session.activeItemId;
+    const updated: Session = {
+      ...session, items, updatedAt: timestamp,
+      ...(activeChanged ? { activeItemId: nextActive?.id, timerStartedAt: nextActive && session.timerStartedAt ? timestamp : undefined, timerElapsedMs: 0 } : {}),
+    };
+    if (activeChanged) setNow(timestamp);
+    if (activeChanged) { setRescueMessage(""); setPreviousRescue(null); }
+    setSession(updated);
+    if (updated.phase === "complete") setHistory((current) => [updated, ...current.filter((entry) => entry.id !== updated.id)].slice(0, 20));
   }
-
-  function veto(item: Activity) {
-    if (!plan || isLocked(item) || loading) return;
-    const retained = plan.filter((candidate) => candidate !== item);
-    const preserved = new Set(lockedKeys);
-    const blocked = [...new Set([...excludedTitles, item.title])];
-    void runGeneration(retained, blocked, preserved);
+  function swap(item: Item) {
+    if (!session || item.locked) return;
+    void buildPlan(session.items.filter((candidate) => candidate.id !== item.id), [item.title], [], session);
   }
-
+  function regenerate() {
+    if (!session) return;
+    void buildPlan(session.items.filter((item) => item.locked), [], session.items.filter((item) => !item.locked).map((item) => item.title), session);
+  }
   function saveEdit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!editing || !plan || loading) return;
-    const title = editing.title.trim();
-    const description = editing.description.trim();
-    if (!title || !description) return;
-
-    const next = [...plan];
-    const updated = { ...next[editing.index], title, description };
-    next[editing.index] = updated;
-    setPlan(next);
-    setLockedKeys((current) => [
-      ...current.filter((key) => key !== editing.originalKey),
-      itemKey(updated),
-    ]);
+    if (!editing?.title.trim() || !editing.description.trim()) return;
+    updateItem(editing.id, (item) => ({ ...item, title: editing.title.trim(), description: editing.description.trim(), locked: true }), Date.now());
     setEditing(null);
   }
+  function saveFeedback(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!session || !fit || !energyRating || reuse === null) return;
+    const done: Session = { ...session, phase: "complete", timerStartedAt: undefined, updatedAt: Date.now(), feedback: { fit, energy: energyRating, reuse } };
+    setSession(done);
+    setHistory((current) => [done, ...current.filter((entry) => entry.id !== done.id)].slice(0, 20));
+  }
+  function finishBlock() {
+    if (!session) return;
+    const finished: Session = { ...session, phase: "complete", timerStartedAt: undefined, updatedAt: Date.now() };
+    setSession(finished);
+    setFocusOpen(false); setPreviousRescue(null);
+    setHistory((current) => [finished, ...current.filter((entry) => entry.id !== finished.id)].slice(0, 20));
+  }
+  function newPlan() {
+    if (session) setHistory((current) => [session, ...current.filter((entry) => entry.id !== session.id)].slice(0, 20));
+    const suggested = suggestedTimes();
+    setStart(suggested.start); setEnd(suggested.end); setPriorities(""); setPlace("anywhere");
+    setSession(null); setTab("plan"); setError(""); setEditing(null); setFocusOpen(false); setRescueMessage(""); setPreviousRescue(null);
+    setFit(0); setEnergyRating(0); setReuse(null); setUseAI(false);
+  }
+  function reopen(entry: Session) {
+    setSession(entry); setMode(entry.mode); setStart(entry.start); setEnd(entry.end);
+    setPriorities(entry.priorities ?? ""); setBudget(entry.budget ?? "free"); setEnergy(entry.energy ?? "low"); setPlace(entry.place ?? "anywhere");
+    setUseAI(entry.source === "ai");
+    setTab("plan"); setError(""); setFocusOpen(false); setRescueMessage(""); setPreviousRescue(null);
+  }
+  function startBlock() {
+    if (!session) return;
+    const first = session.items.find((item) => item.status === "pending");
+    setNow(Date.now());
+    setSession({ ...session, phase: "running", activeItemId: first?.id, timerStartedAt: first ? Date.now() : undefined, timerElapsedMs: 0, updatedAt: Date.now() });
+  }
+  function toggleTimer() {
+    if (!session || !active) return;
+    const timestamp = Date.now();
+    setNow(timestamp);
+    setSession({ ...session, timerStartedAt: session.timerStartedAt ? undefined : timestamp, timerElapsedMs: session.timerStartedAt ? elapsedMs : session.timerElapsedMs ?? 0, updatedAt: timestamp });
+  }
+  function moveLater(itemId: string) {
+    if (!session) return;
+    const handledItems = session.items.filter((item) => item.status !== "pending");
+    const pendingItems = session.items.filter((item) => item.status === "pending" && item.id !== itemId);
+    const moved = session.items.find((item) => item.id === itemId && item.status === "pending");
+    if (!moved || pendingItems.length === 0) return;
+    const ordered = [...handledItems, ...pendingItems, moved];
+    let cursor = timeToMinutes(session.start);
+    const items = ordered.map((item) => {
+      const length = timeToMinutes(item.end_time) - timeToMinutes(item.start_time);
+      const updated = { ...item, start_time: minutesToTime(cursor), end_time: minutesToTime(cursor + length) };
+      cursor += length;
+      return updated;
+    });
+    setNow(Date.now());
+    setRescueMessage(""); setPreviousRescue(null);
+    setSession({ ...session, items, activeItemId: pendingItems[0].id, timerStartedAt: session.timerStartedAt ? Date.now() : undefined, timerElapsedMs: 0, updatedAt: Date.now() });
+  }
+  function shortenRest(minutesLeft: number, timestamp: number) {
+    if (!session || session.phase !== "running") return;
+    try {
+      const adjusted = fitRemaining(session.items, session.start, minutesLeft, parsePriorities(session.priorities));
+      setPreviousRescue({ ...session, timerElapsedMs: elapsedMs, timerStartedAt: session.timerStartedAt ? timestamp : undefined });
+      setSession({
+        ...session, items: adjusted.items, end: adjusted.end, activeItemId: adjusted.firstPendingId,
+        timerStartedAt: session.timerStartedAt ? timestamp : undefined, timerElapsedMs: 0, updatedAt: timestamp,
+      });
+      setEnd(adjusted.end);
+      setNow(timestamp);
+      setRescueMessage(adjusted.dropped.length ? `The rest now fits in ${formatDuration(minutesLeft)}. Trimmed ${adjusted.dropped.length} extra ${adjusted.dropped.length === 1 ? "idea" : "ideas"}; your must-dos stayed.` : `The rest now fits in ${formatDuration(minutesLeft)}.`);
+    } catch (cause) {
+      setRescueMessage(cause instanceof Error ? cause.message : "Could not adjust this plan.");
+    }
+  }
+  function undoShortenRest() {
+    if (!previousRescue) return;
+    const timestamp = Date.now();
+    setSession({ ...previousRescue, timerStartedAt: previousRescue.timerStartedAt ? timestamp : undefined, updatedAt: timestamp });
+    setEnd(previousRescue.end);
+    setNow(timestamp);
+    setPreviousRescue(null);
+    setRescueMessage("Previous plan restored.");
+  }
+  function openReset(timestamp: number) {
+    if (session?.phase === "running" && session.timerStartedAt) {
+      setSession({
+        ...session, timerStartedAt: undefined,
+        timerElapsedMs: (session.timerElapsedMs ?? 0) + Math.max(0, timestamp - session.timerStartedAt),
+        updatedAt: timestamp,
+      });
+    }
+    setFocusOpen(false);
+    setTab("reset");
+  }
+  async function enableReminders() {
+    if (!session) return;
+    if (!("Notification" in window)) { setReminderMessage("This browser does not support reminders."); return; }
+    const permission = await Notification.requestPermission();
+    if (permission === "granted") {
+      setSession({ ...session, reminders: true, updatedAt: Date.now() });
+      setReminderMessage("Reminders are on while this page is open.");
+    } else setReminderMessage("Notifications were not enabled in your browser.");
+  }
+  async function sharePlan() {
+    if (!session) return;
+    const lines = [`${modeInfo(session.mode).name} · ${formatTime(session.start)}–${formatTime(session.end)}`, ...session.items.map((item) => `${formatTime(item.start_time)} ${item.title} — ${item.description}`)];
+    const content = lines.join("\n");
+    try {
+      if (navigator.share) await navigator.share({ title: "My Autopilot plan", text: content });
+      else { await navigator.clipboard.writeText(content); setReminderMessage("Plan copied. Paste it wherever you like."); }
+    } catch { /* The user can dismiss the share sheet. */ }
+  }
 
-  const availabilityMessage = apiState === "checking"
-    ? "Checking AI availability…"
-    : apiState === "unreachable"
-      ? "API unavailable. Start the API to make a plan."
-      : apiHealth?.ai_available
-        ? "AI available"
-        : "AI unavailable. Set OPENAI_API_KEY on the API server.";
+  return <div className="app-shell">
+    <header className="site-header">
+      <button className="brand" type="button" onClick={() => setTab("plan")}><span className="brand-icon">✳</span>autopilot<span className="brand-dot">.</span></button>
+      <nav aria-label="Main navigation"><button type="button" className={tab === "plan" ? "active" : ""} onClick={() => setTab("plan")}>Plan</button><button type="button" className={tab === "reset" ? "active" : ""} onClick={() => openReset(Date.now())}>Reset</button><button type="button" className={tab === "history" ? "active" : ""} onClick={() => setTab("history")}>Your days{history.length > 0 && <span className="nav-count">{history.length}</span>}</button></nav>
+      <span className="header-status"><i /> Made for real life</span>
+    </header>
 
-  return (
-    <div className="app-shell">
-      <header className="site-header">
-        <Link className="brand" href="/" aria-label="Autopilot home">
-          <span className="brand-mark" aria-hidden="true"><span /><span /><span /></span>
-          <span>autopilot</span>
-        </Link>
-        <div className="header-right">
-          <span className={`connection-pill ${apiState}`} role="status" aria-live="polite">
-            <span className="connection-dot" />
-            {apiState === "checking" ? "Checking API" : apiState === "connected" ? "API connected" : "API unavailable"}
-          </span>
-          <button
-            className="connection-retry"
-            type="button"
-            onClick={retryApiHealth}
-            disabled={apiState === "checking" || loading}
-          >
-            {apiState === "checking" ? "Checking…" : apiState === "unreachable" ? "Retry" : "Refresh"}
-          </button>
-        </div>
-      </header>
-
-      <main>
-        {!plan ? (
-          <section className="hero" aria-labelledby="heroTitle">
-            <div className="hero-copy">
-              <h1 id="heroTitle">Free time,<br /><em>planned.</em></h1>
-            </div>
-
-            <form className="setup-card" onSubmit={onGenerate} aria-busy={loading}>
-              <h2>Set your time</h2>
-
-              <div className="field-grid">
-                <label className="field">
-                  <span>Start time</span>
-                  <input type="time" value={start} onChange={(event) => setStart(event.target.value)} required disabled={loading} />
-                </label>
-                <label className="field">
-                  <span>End time</span>
-                  <input type="time" value={end} onChange={(event) => setEnd(event.target.value)} required disabled={loading} />
-                </label>
+    <main>
+      {!ready ? <div className="loading-state" role="status"><span>✳</span><p>Picking up where you left off…</p></div> : tab === "reset" ? <WellbeingStudio planActivity={active?.title} /> : tab === "history" ? <section className="history-view animate-in">
+        <p className="eyebrow">THE DAYS YOU MADE YOURS</p>
+        <div className="history-head"><div><h1>Your days<span>.</span></h1><p>Small blocks, well spent. Your plans stay on this device; open one to share it.</p></div><button className="button dark" type="button" onClick={newPlan}>Make a new plan <span>→</span></button></div>
+        {completedDays.length > 0 && <div className="insight-strip"><div><strong>{completedDays.length}</strong><span>Blocks finished</span></div><div><strong>{totalActivities ? Math.round(totalDone / totalActivities * 100) + "%" : "—"}</strong><span>Activities done</span></div><div><strong>{favoriteMode ? modeInfo(favoriteMode).name : "Still learning"}</strong><span>Your favorite pace</span></div></div>}
+        {history.length ? <div className="history-grid">{history.map((entry) => <button className="history-card" type="button" key={entry.id} onClick={() => reopen(entry)}>
+          <span className={"history-symbol tone-" + modeInfo(entry.mode).tone}>{modeInfo(entry.mode).symbol}</span>
+          <small>{new Date(entry.createdAt).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" })}{entry.phase !== "complete" ? " · " + (entry.phase === "review" ? "Draft" : "In progress") : ""}</small>
+          <strong>{modeInfo(entry.mode).name}</strong><span>{formatTime(entry.start)} – {formatTime(entry.end)}</span>
+          <span className="history-foot">{entry.items.filter((item) => item.status === "done").length} of {entry.items.length} done <b>↗</b></span>
+        </button>)}</div> : <div className="empty-state"><span>✳</span><h2>A fresh start looks good on you.</h2><p>Your first plan will appear here when you start a new one.</p><button className="button dark" type="button" onClick={newPlan}>Plan your time →</button></div>}
+      </section> : !session ? <div className="setup-view animate-in">
+        <section className="intro">
+          <p className="eyebrow">A LITTLE LESS DECIDING</p>
+          <h1>Make room for<br /><em>what matters.</em></h1>
+          <p className="hero-copy">Your free time has potential. Pick a feeling, set a time, and we’ll take care of what comes next.</p>
+          <div className="quick-start"><button className="button dark" type="button" disabled={working} onClick={quickPlan}>✳ &nbsp; Pick for me <span>→</span></button><span>A simple 60-minute plan shaped by your choices.</span></div>
+          <div className="section-title"><small>01 / PICK YOUR PACE</small><h2>How do you want to feel?</h2><p>There’s no wrong kind of day.</p></div>
+          <div className="mode-grid" role="group" aria-label="Choose a day mode">{MODES.map((option) => <button
+            type="button" key={option.id} aria-pressed={mode === option.id}
+            className={"mode-card tone-" + option.tone + (mode === option.id ? " selected" : "")}
+            onClick={() => { setMode(option.id); setUseAI(false); setError(""); }}>
+            <span className="mode-top"><span className="mode-symbol">{option.symbol}</span><span className="mode-check">{mode === option.id ? "✓" : ""}</span></span>
+            <strong>{option.name}</strong><small>{option.short}</small>
+          </button>)}</div>
+          <p className="mode-description"><span className={"mode-dot tone-" + chosen.tone} />{chosen.description}</p>
+        </section>
+        <aside className="planner-side">
+          <form className="planner-card" onSubmit={createPlan}>
+            <div className="card-top"><span>02 / MAKE IT YOURS</span><span className="card-asterisk">✳</span></div>
+            <h2>Your next block<span>.</span></h2><p>Just enough structure to get on with living.</p>
+            <label className="field-title">WHEN ARE YOU FREE?</label>
+            <div className="time-fields"><label><span>From</span><input type="time" value={start} onChange={(event) => setStart(event.target.value)} required /></label><span>→</span><label><span>Until</span><input type="time" value={end} onChange={(event) => setEnd(event.target.value)} required /></label></div>
+            <p className={"duration-note" + (!valid ? " invalid" : "")}>◷ &nbsp;{valid ? formatDuration(minutes) + " of time, all yours" : "Choose 30 minutes to 8 hours on the same day"}</p>
+            <label className="text-field"><span>{mode === "focus" ? "ANY MUST-DOS?" : mode === "errands" ? "ANY ERRANDS TO INCLUDE?" : "ANYTHING TO INCLUDE?"}</span><textarea rows={2} maxLength={240} placeholder={mode === "focus" ? "e.g. Study for exam, draft proposal" : mode === "errands" ? "e.g. Groceries, pick up package" : "e.g. Call Sam, read outside"} value={priorities} onChange={(event) => setPriorities(event.target.value)} /><small>Optional · up to four, separated by commas or new lines.</small></label>
+            <details className="personal-details"><summary>More preferences <span>⌄</span></summary><div className="preference"><span className="field-title">ENERGY RIGHT NOW</span><div className="segmented">{(["low", "medium", "high"] as Energy[]).map((value) => <button type="button" key={value} className={energy === value ? "selected" : ""} onClick={() => setEnergy(value)}>{value}</button>)}</div></div><div className="preference"><span className="field-title">BUDGET</span><div className="segmented">{(["free", "low", "flexible"] as Budget[]).map((value) => <button type="button" key={value} className={budget === value ? "selected" : ""} onClick={() => setBudget(value)}>{value === "low" ? "under $25" : value}</button>)}</div></div><div className="preference"><span className="field-title">WHERE?</span><div className="segmented">{(["anywhere", "home", "outside"] as Place[]).map((value) => <button type="button" key={value} className={place === value ? "selected" : ""} onClick={() => setPlace(value)}>{value}</button>)}</div></div></details>
+            {mode === "lazy" && <div className="preference"><span className="field-title">IDEA SOURCE</span><div className="source-options"><button type="button" className={!useAI || personalized ? "selected" : ""} onClick={() => setUseAI(false)}><span>✳</span><strong>Curated</strong><small>Works right away</small></button><button type="button" className={useAI && !personalized ? "selected" : ""} disabled={!aiAvailable || personalized} onClick={() => setUseAI(true)}><span>✦</span><strong>AI ideas</strong><small>{personalized ? "Use curated for preferences" : aiAvailable ? "Basic plan only" : "Needs API key"}</small></button></div></div>}
+            {error && <p className="error" role="alert">{error}</p>}
+            <button className="button dark generate" type="submit" disabled={!valid || working}>{working ? "Making your plan…" : "Make my plan"} <span>→</span></button>
+            <p className="privacy-note">♙ &nbsp;Your plans stay on this device.</p>
+          </form>
+          <div className="side-quote"><span>“</span><p>Less time deciding.<br />More time actually doing.</p></div>
+        </aside>
+      </div> : <div className="session-view animate-in">
+        <div className="session-top"><button type="button" className="back-link" onClick={newPlan}>← &nbsp; New plan</button><span>{new Date(session.createdAt).toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" })}</span></div>
+        <div className="session-heading"><div><p className="eyebrow">YOUR DAY, YOUR WAY</p><h1>{session.phase === "complete" ? "A day well spent" : session.phase === "running" ? "You’re in motion" : "Here’s your plan"}<span>.</span></h1><p>{session.phase === "review" ? "Make it feel right, then start when you’re ready." : session.phase === "running" ? "One thing at a time. You’ve got this." : "Take a breath and see what you made happen."}</p></div><div className={"session-mode tone-" + modeInfo(session.mode).tone}><span>{modeInfo(session.mode).symbol}</span><div><strong>{modeInfo(session.mode).name}</strong><small>{formatTime(session.start)} – {formatTime(session.end)}</small></div></div></div>
+        <div className="session-layout">
+          <section className="timeline-panel" aria-labelledby="timeline-title"><div className="panel-heading"><div><small>THE FLOW</small><h2 id="timeline-title">Your timeline</h2></div><span>{formatDuration(timeToMinutes(session.end) - timeToMinutes(session.start))}</span></div>
+            <div className="timeline">{session.items.map((item, index) => <article className={"activity-row" + (item.status === "pending" ? "" : " is-" + item.status)} key={item.id}>
+              <div className="activity-time"><time dateTime={item.start_time}>{formatTime(item.start_time)}</time><i /></div>
+              <div className="activity-card"><div className="activity-meta"><span className={"activity-number tone-" + modeInfo(session.mode).tone}>{String(index + 1).padStart(2, "0")}</span><span>{formatDuration(timeToMinutes(item.end_time) - timeToMinutes(item.start_time))}</span></div><h3>{item.title}</h3><p>{item.description}</p>
+                {session.phase === "review" ? <div className="activity-actions"><button type="button" onClick={() => updateItem(item.id, (current) => ({ ...current, locked: !current.locked }), Date.now())}>{item.locked ? "▣ Locked" : "◇ Lock"}</button><button type="button" onClick={() => setEditing({ id: item.id, title: item.title, description: item.description })}>✎ Edit</button><button type="button" disabled={item.locked || working} onClick={() => swap(item)}>↻ Swap</button></div> : <div className="activity-actions"><button type="button" className={item.status === "done" ? "selected-action" : ""} onClick={() => updateItem(item.id, (current) => ({ ...current, status: current.status === "done" ? "pending" : "done" }), Date.now())}>✓ {item.status === "done" ? "Done" : "Mark done"}</button><button type="button" className={item.status === "skipped" ? "selected-action" : ""} onClick={() => updateItem(item.id, (current) => ({ ...current, status: current.status === "skipped" ? "pending" : "skipped" }), Date.now())}>{item.status === "skipped" ? "Skipped" : "Skip"}</button>{session.phase === "running" && active?.id === item.id && session.items.filter((candidate) => candidate.status === "pending").length > 1 && <button type="button" onClick={() => moveLater(item.id)}>↪ Move later</button>}</div>}
               </div>
-
-              <div className="block-preview" aria-live="polite">
-                <span>{validBlock ? durationLabel(start, end) : "Choose 30 minutes to 8 hours."}</span>
-              </div>
-
-              <fieldset className="mode-group" disabled={loading}>
-                <legend className="group-label">Mode</legend>
-                <div className="mode-options">
-                  <label className={`mode-option${mode === "demo" ? " selected" : ""}`}>
-                    <input type="radio" name="mode" value="demo" checked={mode === "demo"} onChange={() => setMode("demo")} />
-                    <span className="mode-icon" aria-hidden="true">☁</span>
-                    <span className="mode-option-copy"><strong>Demo</strong><small>Sample ideas</small></span>
-                    <span className="mode-check" aria-hidden="true">{mode === "demo" ? "✓" : ""}</span>
-                  </label>
-                  <label className={`mode-option${mode === "ai" ? " selected" : ""}${apiState !== "connected" || !apiHealth?.ai_available ? " unavailable" : ""}`}>
-                    <input
-                      type="radio"
-                      name="mode"
-                      value="ai"
-                      checked={mode === "ai"}
-                      onChange={() => setMode("ai")}
-                      disabled={apiState !== "connected" || !apiHealth?.ai_available}
-                    />
-                    <span className="mode-icon ai-icon" aria-hidden="true">✦</span>
-                    <span className="mode-option-copy"><strong>AI</strong><small>New ideas for this block</small></span>
-                    <span className="mode-check" aria-hidden="true">{mode === "ai" ? "✓" : ""}</span>
-                  </label>
-                </div>
-                <p className={`availability-note ${apiState}`} role="status" aria-live="polite">{availabilityMessage}</p>
-              </fieldset>
-
-              {error && <p className="error-message" role="alert">{error}</p>}
-              <button className="primary-button" type="submit" disabled={loading || !validBlock}>
-                <span>{loading ? "Making plan…" : mode === "ai" ? "Make AI plan" : "Make plan"}</span>
-                <span aria-hidden="true">{loading ? "◌" : "→"}</span>
-              </button>
-            </form>
+            </article>)}<div className="timeline-end"><time dateTime={session.end}>{formatTime(session.end)}</time><span>End of your block</span></div></div>
+            {error && <p className="error" role="alert">{error}</p>}
           </section>
-        ) : (
-          <section className="plan-view" aria-labelledby="planTitle" aria-busy={loading}>
-            <div className="plan-heading">
-              <div>
-                <button
-                  className="text-button back-button"
-                  type="button"
-                  onClick={() => { setPlan(null); setError(""); }}
-                  disabled={loading}
-                >
-                  <span aria-hidden="true">←</span> Change time
-                </button>
-                <h1 id="planTitle">Your plan</h1>
-                <p className="plan-intro">{timeLabel(start)} – {timeLabel(end)}</p>
-              </div>
-              <div className="plan-summary">
-                <span className="summary-icon">{source === "ai" ? "✦" : "☁"}</span>
-                <span><strong>{source === "ai" ? "AI" : "Demo"}</strong><small>{durationLabel(start, end)}</small></span>
-              </div>
-            </div>
-
-            <div className="plan-layout">
-              <div className={`timeline-panel${wholePlanLocked ? " locked" : ""}`}>
-                <div className="panel-heading">
-                  <h2>Timeline</h2>
-                </div>
-                {wholePlanLocked && <div className="locked-banner" role="status">✓ Plan locked in.</div>}
-
-                <div className="timeline" aria-live="polite">
-                  {plan.map((item, index) => (
-                    <div className="timeline-item" key={itemKey(item)} style={{ animationDelay: `${index * 45}ms` }}>
-                      <time className="timeline-time" dateTime={item.start_time}>{timeLabel(item.start_time)}</time>
-                      <span className="timeline-node" aria-hidden="true" />
-                      <div className="timeline-card">
-                        <div className="activity-top">
-                          <span className="activity-icon" aria-hidden="true">{index % 3 === 0 ? "✳" : index % 3 === 1 ? "☼" : "✦"}</span>
-                          <div className="activity-body"><h3>{item.title}</h3><p>{item.description}</p></div>
-                          <span className="activity-duration">{durationLabel(item.start_time, item.end_time)}</span>
-                        </div>
-                        {!wholePlanLocked && (
-                          <div className="activity-controls">
-                            <button type="button" onClick={() => toggleLock(item)} disabled={loading}>{isLocked(item) ? "✓ Locked" : "Lock"}</button>
-                            <button type="button" onClick={() => setEditing({ index, originalKey: itemKey(item), title: item.title, description: item.description })} disabled={loading}>Edit</button>
-                            {!isLocked(item) && <button className="replace" type="button" aria-label={`Replace ${item.title}`} onClick={() => veto(item)} disabled={loading}>Replace</button>}
-                          </div>
-                        )}
-                      </div>
-                    </div>
-                  ))}
-                  <div className="timeline-end">
-                    <time dateTime={end}>{timeLabel(end)}</time>
-                    <span className="end-node" />
-                  </div>
-                </div>
-
-                {error && <p className="error-message" role="alert">{error}</p>}
-                <div className="plan-actions">
-                  <button className="primary-button" type="button" onClick={() => setWholePlanLocked(true)} disabled={wholePlanLocked || loading}>
-                    <span>{wholePlanLocked ? "Plan locked in" : "Lock in this plan"}</span><span aria-hidden="true">✓</span>
-                  </button>
-                  <button
-                    className="secondary-button"
-                    type="button"
-                    onClick={() => {
-                      const retained = plan.filter(isLocked);
-                      const previousTitles = plan.filter((item) => !isLocked(item)).map((item) => item.title);
-                      void runGeneration(retained, excludedTitles, new Set(retained.map(itemKey)), previousTitles);
-                    }}
-                    disabled={wholePlanLocked || loading}
-                  >
-                    {loading ? "Thinking…" : "Regenerate unlocked"}
-                  </button>
-                </div>
-              </div>
-
-            </div>
-          </section>
-        )}
-      </main>
-
-      {editing && (
-        <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget && !loading) setEditing(null); }}>
-          <div className="edit-modal" role="dialog" aria-modal="true" aria-labelledby="editTitle">
-            <form onSubmit={saveEdit}>
-              <div className="dialog-header">
-                <div><h2 id="editTitle">Edit activity</h2></div>
-                <button className="icon-button" type="button" aria-label="Close" onClick={() => setEditing(null)} disabled={loading}>×</button>
-              </div>
-              <label className="field">
-                <span>Activity</span>
-                <input autoFocus maxLength={80} value={editing.title} onChange={(event) => setEditing({ ...editing, title: event.target.value })} required disabled={loading} />
-              </label>
-              <label className="field">
-                <span>Description</span>
-                <input maxLength={180} value={editing.description} onChange={(event) => setEditing({ ...editing, description: event.target.value })} required disabled={loading} />
-              </label>
-              <p className="dialog-hint">Times stay fixed; saved edits stay locked.</p>
-              <div className="dialog-actions">
-                <button className="secondary-button" type="button" onClick={() => setEditing(null)} disabled={loading}>Cancel</button>
-                <button className="primary-button" type="submit" disabled={loading}><span>Save changes</span></button>
-              </div>
-            </form>
+          <aside className="summary-side"><div className="summary-card"><small>AT A GLANCE</small><div className="progress-display"><div className="progress-ring" style={{ background: "conic-gradient(#695dce " + progress + "%, #ebe9f2 0)" }}><span>{progress}%</span></div><div><strong>{session.phase === "review" ? "Ready when you are" : session.phase === "complete" ? "Nicely done" : "Keep going"}</strong><p>{session.phase === "review" ? "A little structure goes a long way." : completed + " of " + session.items.length + " activities done"}</p></div></div><div className="summary-stats"><div><strong>{session.items.length}</strong><span>Activities</span></div><div><strong>{formatDuration(timeToMinutes(session.end) - timeToMinutes(session.start))}</strong><span>Free time</span></div></div>
+            {session.phase === "review" && <><button className="button dark full" type="button" onClick={startBlock}>Start this block <span>→</span></button><button className="button light full" type="button" onClick={regenerate} disabled={working}>↻ &nbsp;{working ? "Making a new plan…" : "Regenerate unlocked"}</button><p className="summary-hint">Locked activities stay where they are.</p></>}
+            {session.phase === "running" && <><div className="now-card"><small>RIGHT NOW</small>{active ? <><strong>{active.title}</strong><div className="now-time" aria-live="off">{remainingLabel}</div><p>{remainingMs === 0 ? "Time is up. Mark it done or move it later." : session.timerStartedAt ? "One thing at a time." : "Paused. Resume when you’re ready."}</p><button className="button light full" type="button" onClick={toggleTimer}>{session.timerStartedAt ? "Pause timer" : "Resume timer"}</button><button className="focus-launch" type="button" onClick={() => setFocusOpen(true)}>Open focus view →</button></> : <><strong>All activities handled</strong><p>Ready to finish your block?</p></>}</div><details className="rescue-details"><summary>Plans changed? Fit the rest <span>⌄</span></summary><p>How much time should the unfinished activities take?</p><div className="rescue-choices">{[15, 30, 60].map((value) => <button type="button" key={value} onClick={() => shortenRest(value, Date.now())}>{value} min</button>)}</div><small>Completed steps and your must-dos stay in the plan.</small>{rescueMessage && <p className="rescue-message" role="status">{rescueMessage}</p>}{previousRescue && <button className="rescue-undo" type="button" onClick={undoShortenRest}>Undo change</button>}</details><button className="button dark full" type="button" onClick={finishBlock}>Finish this block <span>→</span></button><button className="button light full" type="button" onClick={session.reminders ? () => setSession({ ...session, reminders: false, updatedAt: Date.now() }) : enableReminders}>{session.reminders ? "Reminders on · turn off" : "Enable reminders"}</button><p className="summary-hint">Reminders work while this page is open.</p></>}
+            {session.phase === "complete" && <button className="button dark full" type="button" onClick={newPlan}>Plan another block <span>→</span></button>}
+            <button className="share-button" type="button" onClick={sharePlan}>↗ Share this plan</button><button className="reset-shortcut" type="button" onClick={() => openReset(Date.now())}>✳ &nbsp; Take a short reset</button>{reminderMessage && <p className="summary-hint" role="status">{reminderMessage}</p>}
           </div>
+          {session.phase === "complete" && <div className="feedback-card">{session.feedback ? <><span className="feedback-heart">♡</span><h2>Thanks for checking in.</h2><p>Your feedback helps shape future suggestions on this device.</p><div className="feedback-done">✓ &nbsp;Feedback saved</div></> : <form onSubmit={saveFeedback}><small>A QUICK CHECK-IN</small><h2>How did it feel?</h2><p>Help your next plan feel more like you.</p><div className="rating"><strong>Did this plan fit your day?</strong><div>{[1, 2, 3, 4, 5].map((value) => <button type="button" key={value} className={fit === value ? "selected" : ""} aria-label={"Fit " + value + " out of 5"} aria-pressed={fit === value} onClick={() => setFit(value)}>{value}</button>)}</div><span>Not quite <b>Perfectly</b></span></div><div className="rating"><strong>How was your energy?</strong><div>{[1, 2, 3, 4, 5].map((value) => <button type="button" key={value} className={energyRating === value ? "selected" : ""} aria-label={"Energy " + value + " out of 5"} aria-pressed={energyRating === value} onClick={() => setEnergyRating(value)}>{value}</button>)}</div><span>Low <b>High</b></span></div><div className="rating"><strong>Would you do a day like this again?</strong><div className="choice"><button type="button" className={reuse === true ? "selected" : ""} onClick={() => setReuse(true)}>Yes</button><button type="button" className={reuse === false ? "selected" : ""} onClick={() => setReuse(false)}>Not today</button></div></div><button className="button dark full" type="submit" disabled={!fit || !energyRating || reuse === null}>Save check-in <span>→</span></button></form>}</div>}
+          <div className="gentle-note">♡ &nbsp; A plan is a guide, not a test. Change course whenever you need.</div>
+          </aside>
         </div>
-      )}
-    </div>
-  );
+      </div>}
+    </main>
+    <footer><strong>autopilot<span>.</span></strong><span>Less deciding. More living.</span><span>Made for the in-between moments.</span></footer>
+    {editing && <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setEditing(null); }}><form className="edit-modal" role="dialog" aria-modal="true" aria-labelledby="edit-title" onSubmit={saveEdit}><div className="modal-head"><div><small>MAKE IT YOURS</small><h2 id="edit-title">Edit activity</h2></div><button type="button" aria-label="Close editor" onClick={() => setEditing(null)}>×</button></div><label><span>Activity</span><input autoFocus maxLength={80} required value={editing.title} onChange={(event) => setEditing({ ...editing, title: event.target.value })} /></label><label><span>Details</span><textarea rows={3} maxLength={180} required value={editing.description} onChange={(event) => setEditing({ ...editing, description: event.target.value })} /></label><p>Your edited activity will stay locked in this plan.</p><div className="modal-actions"><button className="button light" type="button" onClick={() => setEditing(null)}>Cancel</button><button className="button dark" type="submit">Save changes ✓</button></div></form></div>}
+    {focusOpen && session?.phase === "running" && <div className="focus-overlay" ref={focusOverlayRef} role="dialog" aria-modal="true" aria-labelledby="focus-title"><button className="focus-close" type="button" autoFocus aria-label="Close focus view" onClick={() => setFocusOpen(false)}>×</button><div className="focus-content"><div className="focus-mark">✳</div><p className="eyebrow">ONE THING AT A TIME</p>{active ? <><h2 id="focus-title">{active.title}</h2><p className="focus-description">{active.description}</p><div className="focus-clock" aria-live="off">{remainingLabel}</div><p className="focus-status">{remainingMs === 0 ? "Ready for the next step?" : session.timerStartedAt ? "You can pause whenever you need." : "Take your time. The timer is paused."}</p><div className="focus-actions"><button className="button dark" type="button" onClick={() => updateItem(active.id, (item) => ({ ...item, status: "done" }), Date.now())}>Done, next →</button><button className="button light" type="button" onClick={toggleTimer}>{session.timerStartedAt ? "Pause" : "Resume"}</button></div><div className="focus-secondary">{session.items.filter((item) => item.status === "pending").length > 1 && <button type="button" onClick={() => moveLater(active.id)}>Move later</button>}<button type="button" onClick={() => updateItem(active.id, (item) => ({ ...item, status: "skipped" }), Date.now())}>Skip this</button></div></> : <><h2 id="focus-title">You made it through.</h2><p className="focus-description">Every step counts, even the ones you changed.</p><button className="button dark" type="button" onClick={finishBlock}>Finish this block →</button></>}<span className="focus-progress">{handled} of {session.items.length} activities handled</span></div></div>}
+  </div>;
 }

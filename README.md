@@ -1,15 +1,10 @@
 # Autopilot
 
-Make a plan for a same-day block of free time. **Demo** uses the local activity catalog; **AI** generates new ideas through OpenAI. Both modes preserve locked activities and let you edit, replace, or regenerate the rest.
+Make a plan for a same-day block of free time. Choose Lazy day, Goal grind, Recovery, Social, Errand blitz, or Active recovery, then review a schedule that fills the block. The curated planner works in the browser without an API. Lazy day can also use AI when the Go API has an OpenAI key.
 
 ## Run locally
 
-Use Node.js 24, npm, and Go 1.24 or newer. Start the API and frontend in separate terminals:
-
-```sh
-cd api
-go run .
-```
+Use Node.js 24 and npm. Start the frontend:
 
 ```sh
 cd web
@@ -17,15 +12,26 @@ npm ci
 npm run dev
 ```
 
-Open [localhost:3000](http://localhost:3000). Demo and AI both use the Go API on port 8080. Demo needs no key. To enable AI, set `OPENAI_API_KEY` in the API process environment, then refresh the frontend's API status. The key stays on the server.
+Open [localhost:3000](http://localhost:3000). Curated plans work immediately. For optional AI plans, also use Go 1.24 or newer and start the API in a separate terminal:
+
+```sh
+cd api
+OPENAI_API_KEY=your_key_here go run .
+```
+
+The API listens on port 8080 by default. Keep the key in the API process environment; the frontend never needs it.
 
 ## Try it
 
-1. Choose a time block and **Demo**, then select **Make plan**.
-2. Lock an activity, edit another, or replace one. Regenerate to fill the unlocked time.
-3. Select **Lock in this plan**, or return to setup and choose **AI** if a key is configured.
+1. Choose a mode and a same-day time block. Optionally add up to four must-dos and open **More preferences** for energy, budget, and location. Select **Make my plan**, or use **Pick for me** for a 60-minute plan in one tap. If a well-rated mode exists in your saved days, that mode guides the quick plan.
+2. Lock, edit, or swap activities. Regenerate to change only unlocked activities.
+3. Start the block. The current activity has a countdown you can pause or resume. Open **Focus view** for a calmer screen. Mark an activity done, skip it, or move it later.
+4. If time gets tight, open **Plans changed? Fit the rest** and choose 15, 30, or 60 minutes. Autopilot keeps completed activities and must-dos, then trims extra ideas as needed.
+5. Optionally enable browser reminders while the page is open. Finish and leave a short check-in.
+6. Reopen saved blocks from **Your days**, see simple completion and favorite-mode insights, and use **Share this plan** to send or copy a readable plan.
+7. Open **Reset** for a guided meditation, sleep wind-down, focus session, or five-senses stress reset. Pick a duration, then pause or end at any time. Opening Reset from a running plan pauses that plan's timer. A focus session can use your current activity as its intention.
 
-Plans stay in page memory and clear on reload. Locking a plan does not save it. Accounts and persistence are not implemented yet; see [ROADMAP.md](ROADMAP.md).
+The current plan and up to 20 earlier blocks are saved in this browser's local storage. Starting a new plan keeps the previous one in **Your days**, including drafts. Feedback from well-fitting completed blocks influences later curated suggestions on the same device. Reset sessions and recent completion counts are also saved on this device; a running Reset timer continues if you leave its tab. The app includes an installable web manifest and phone icons; installation is optional and requires a supported browser and a secure origin (or localhost). Browser reminders work only while the page is open. There are no accounts, automatic cross-device sync, or closed-app push reminders yet; those need an online service. See [ROADMAP.md](ROADMAP.md).
 
 ## Configuration
 
