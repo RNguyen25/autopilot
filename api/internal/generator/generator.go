@@ -52,6 +52,7 @@ func (Local) Generate(ctx context.Context, minutes int, excluded []string) ([]Ac
 	if count > len(pool) {
 		count = len(pool)
 	}
+	count = min(count, maxActivities)
 	rand.Shuffle(len(pool), func(i, j int) { pool[i], pool[j] = pool[j], pool[i] })
 	chosen := make([]Activity, 0, count)
 	take := func(title string) (Activity, bool) {
@@ -94,10 +95,16 @@ func Validate(activities []Activity, minutes int) error {
 	if len(activities) == 0 {
 		return errors.New("generator returned an empty plan")
 	}
+	if len(activities) > maxActivities {
+		return errors.New("generator returned too many activities")
+	}
 	total := 0
 	for _, item := range activities {
 		if strings.TrimSpace(item.Title) == "" || strings.TrimSpace(item.Description) == "" || item.DurationMinutes <= 0 {
 			return errors.New("generator returned an incomplete activity")
+		}
+		if item.DurationMinutes > minutes-total {
+			return errors.New("generator did not fill the time block exactly")
 		}
 		total += item.DurationMinutes
 	}

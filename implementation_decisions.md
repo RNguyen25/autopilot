@@ -1,31 +1,25 @@
-# Implementation decisions
+# Integration decisions
 
-Open questions from the `generation_demo` branch (Person 3, generation) for Person 2 (API) to decide before connecting the generator.
+The generation and schedule API work now use one frontend/API contract.
 
-## 1. Which generator signature and module path to connect?
+## Generator interface and module
 
-`main` and `schedule-api` disagree:
+Keep `Generate(ctx context.Context, minutes int, excluded []string) ([]Activity, error)` so vetoed titles reach both generators. The API owns locked intervals and calls the selected generator for each unlocked gap. One context limits the complete generation request to 25 seconds.
 
-| | `main` | `schedule-api` |
-| --- | --- | --- |
-| Interface | `Generate(ctx, minutes int, excluded []string)` | `Generate(ctx, durationMinutes int)` |
-| Module path | `autopilot/api` | `github.com/RNguyen25/autopilot/api` |
+Use module `autopilot/api` and Go 1.24 as the minimum version. Keep the generation branch's Local and OpenAI implementations; remove the obsolete repeating Fake generator. The schedule API handler and HTTP protections live in `api/internal/plans`.
 
-`generation_demo` is branched from `main` and implements the `main` signature, which passes vetoed titles so the generator can avoid them. The package code does not depend on the module path; only imports do.
+## Duration fitting
 
-**Options:**
+Keep proportional rescaling when drafted durations miss the total or contain nonpositive values. Use five-minute steps when the gap length permits them. This keeps generated segments contiguous and exact while retaining the model's relative duration weights. The API independently validates titles, descriptions, positive durations, and the exact total before assigning clock times.
 
-- **Keep `main`'s signature:** `schedule-api` adds the `excluded` parameter, and `Fake` ignores it.
-- **Use `schedule-api`'s signature:** the generator drops veto support, or vetoes move to the API.
+Each generated segment is capped at eight activities. A full schedule can contain additional activities when fixed locked intervals divide it into multiple segments. Exact normalized veto titles are removed; semantic variants remain best effort through prompt instructions.
 
-Also decide which module path to keep.
+## Demo and AI selection
 
-## 2. Rescale AI durations or return an error when they miss the total?
+The frontend selects `mode: "demo"` or `mode: "ai"` explicitly. Demo always uses the catalog, even with a configured API key. AI uses OpenAI and fails visibly if unavailable; there is no browser-side or server-side fallback after an explicit AI request. Requests that omit mode retain the existing automatic default for compatibility.
 
-The model sometimes returns durations that do not add up to the requested minutes. On this branch, the generator rescales them proportionally, using 5-minute steps when possible, so the plan fills the block exactly. This makes "2–5 PM covers exactly three hours" reliable. The API still validates every plan.
+`GET /health` lets the frontend distinguish an unavailable API from an API without AI configuration. It reports configuration availability rather than probing OpenAI credentials. The key remains in the server environment.
 
-**Options:**
+## Frontend revision behavior
 
-- **Rescale (current):** demo plans are reliable, but the generator may change the model's durations.
-- **Return an error:** model output stays unchanged, but the user sees occasional failures.
-- **Retry once, then rescale or error:** fewer adjusted plans, but slower and more expensive when the first reply misses.
+Regeneration preserves explicitly locked activities, including edits. Veto replaces the selected unlocked slot by preserving all other activities for that request, but does not permanently lock those other activities. The response includes `source` so the UI labels the actual generator. Plans remain in page memory; lock-in confirms the current plan without persisting it.
