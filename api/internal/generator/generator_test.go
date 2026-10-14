@@ -57,6 +57,23 @@ func TestLocalFillsEveryBlock(t *testing.T) {
 		if err := Validate(plan, minutes); err != nil {
 			t.Fatalf("%d minutes: %v (%v)", minutes, err, plan)
 		}
+		if len(plan) > maxActivities {
+			t.Fatalf("%d minutes: too many activities: %d", minutes, len(plan))
+		}
+	}
+}
+
+func TestValidateRejectsOversizedAndOverflowingPlans(t *testing.T) {
+	items := make([]Activity, maxActivities+1)
+	for i := range items {
+		items[i] = Activity{"Read", "A few pages.", 1}
+	}
+	if err := Validate(items, len(items)); err == nil {
+		t.Fatal("expected an error for too many activities")
+	}
+	maxInt := int(^uint(0) >> 1)
+	if err := Validate([]Activity{{"Read", "A few pages.", maxInt}, {"Rest", "Take a break.", maxInt}, {"Walk", "A short walk.", 32}}, 30); err == nil {
+		t.Fatal("expected an error for overflowing durations")
 	}
 }
 
