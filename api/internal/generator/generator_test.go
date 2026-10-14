@@ -110,12 +110,12 @@ func TestFitPlanCleansDrafts(t *testing.T) {
 		{"Wind down", "  ", 30},
 		{"Make a cozy drink", "Tea.", 60},
 	}
-	plan, err := fitPlan(drafts, 120, []string{"step outside"})
+	plan, err := fitPlan(drafts, 120, []string{"step outside."})
 	want := []Activity{{"Read a few pages", "Pick up a novel.", 60}, {"Make a cozy drink", "Tea.", 60}}
 	if err != nil || !slices.Equal(plan, want) {
 		t.Errorf("fitPlan = %v, %v; want %v", plan, err, want)
 	}
-	if _, err := fitPlan(drafts[:2], 120, []string{"Step outside"}); err == nil {
+	if _, err := fitPlan(drafts[:2], 120, []string{"Step outside."}); err == nil {
 		t.Error("expected an error when nothing usable remains")
 	}
 }

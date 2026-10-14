@@ -5,6 +5,7 @@ import (
 	"errors"
 	"math/rand"
 	"strings"
+	"unicode"
 )
 
 // Activity is one drafted plan item. The API turns durations into clock times.
@@ -109,6 +110,8 @@ func Validate(activities []Activity, minutes int) error {
 // fitPlan cleans drafted activities, drops vetoed titles, and makes the
 // durations fill minutes exactly while keeping their proportions.
 func fitPlan(drafts []Activity, minutes int, excluded []string) ([]Activity, error) {
+	// fitPlan removes exact vetoed titles after normalization; close variants are
+	// best-effort via prompt instructions before this cleanup step.
 	blocked := titleSet(excluded)
 	plan := make([]Activity, 0, len(drafts))
 	for _, item := range drafts {
@@ -195,7 +198,21 @@ func fitDurations(weights []int, total int) []int {
 }
 
 func titleKey(title string) string {
-	return strings.ToLower(strings.Join(strings.Fields(title), " "))
+	var b strings.Builder
+	space := true
+	for _, r := range title {
+		switch {
+		case unicode.IsLetter(r) || unicode.IsNumber(r):
+			b.WriteRune(unicode.ToLower(r))
+			space = false
+		case unicode.IsSpace(r) || unicode.IsPunct(r) || unicode.IsSymbol(r):
+			if !space {
+				b.WriteByte(' ')
+				space = true
+			}
+		}
+	}
+	return strings.TrimSpace(b.String())
 }
 
 func titleSet(titles []string) map[string]bool {

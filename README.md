@@ -23,7 +23,7 @@ For AI generation, set `OPENAI_API_KEY` in the API process environment before `g
 
 ### Generation
 
-`api/internal/generator` drafts plans. Its small Lazy catalog (`catalog.go`) drives the local demo generator and grounds the OpenAI prompt (`prompt.go`). `openai.go` calls the Responses API with a strict JSON schema, so the model returns `title`, `description`, and `duration_minutes` for each activity. The generator drops vetoed or blank activities. If the model's durations miss the requested total, it rescales them proportionally, using 5-minute steps when possible, so they fill the block exactly. The API still validates every plan. OpenAI failures return a readable error, and the API never substitutes demo activities.
+`api/internal/generator` drafts plans. Its small Lazy catalog (`catalog.go`) drives the local demo generator and grounds the OpenAI prompt (`prompt.go`). `openai.go` calls the Responses API with a strict JSON schema, so the model returns `title`, `description`, and `duration_minutes` for each activity. The generator drops vetoed or blank activities; veto matching strips punctuation and enforces exact normalized titles, while avoiding close variants is best effort through the prompt. If the model's durations miss the requested total, it rescales them proportionally, using 5-minute steps when possible, so they fill the block exactly. The API still validates every plan. OpenAI failures return a readable error, and the API never substitutes demo activities.
 
 To check generation against the real API without the web app, ask for a three-hour plan:
 
