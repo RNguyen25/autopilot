@@ -18,8 +18,8 @@ Verify live AI schedules fit the block; measure the proposal targets for setup t
 
 Start Epics 1 and 2 in parallel. Then build feedback capture, followed by personalization.
 
-1. [**Profiles and persistence**](https://github.com/RNguyen25/autopilot/issues/45) — Supabase Auth; save preferences and plans to user-owned records. Blocked on Supabase project and credentials.
-2. [**AI generation and day types**](https://github.com/RNguyen25/autopilot/issues/46) — server-side OpenAI inference; support Errand, Active Recovery, Social, and Productive days. Keep Demo / AI as the generation choice. Blocked on an API key. Validate plans against the selected time block.
+1. [**Profiles and persistence**](https://github.com/RNguyen25/autopilot/issues/45) — Supabase Auth; save preferences and plans to user-owned records. Set up Supabase credentials.
+2. [**AI across day types**](https://github.com/RNguyen25/autopilot/issues/46) — extend server-side OpenAI inference beyond Lazy to the existing Goal Grind, Recovery, Social, Errand Blitz, and Active Recovery modes. Keep Demo / AI separate from day type; add a mode only where there’s a real gap. Validate plans against the selected time block.
 3. [**End-of-block feedback**](https://github.com/RNguyen25/autopilot/issues/47) — ask what was completed, how the plan felt, and what to change; persist responses to the profile. Blocked by Epics 1 and 2.
 4. [**Personalization**](https://github.com/RNguyen25/autopilot/issues/48) — use saved preferences and feedback in future plans, with controls to review or reset them. Blocked by Epics 1–3.
 
