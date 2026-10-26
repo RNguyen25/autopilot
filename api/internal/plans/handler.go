@@ -10,6 +10,7 @@ import (
 	"sort"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"autopilot/api/internal/generator"
 )
@@ -37,12 +38,14 @@ type handler struct {
 }
 
 type generateRequest struct {
-	StartTime        string     `json:"start_time"`
-	EndTime          string     `json:"end_time"`
-	LockedActivities []activity `json:"locked_activities"`
-	ExcludedTitles   []string   `json:"excluded_titles"`
-	PreviousTitles   []string   `json:"previous_titles"`
-	Mode             string     `json:"mode"`
+	StartTime        string                `json:"start_time"`
+	EndTime          string                `json:"end_time"`
+	LockedActivities []activity            `json:"locked_activities"`
+	ExcludedTitles   []string              `json:"excluded_titles"`
+	PreviousTitles   []string              `json:"previous_titles"`
+	Mode             string                `json:"mode"`
+	DayType          string                `json:"day_type"`
+	Preferences      generator.Preferences `json:"preferences"`
 }
 
 type activity struct {
@@ -210,10 +213,23 @@ func (h *handler) generate(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "mode must be either demo or ai.")
 		return
 	}
+	if err := validatePreferences(&input); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
 	locked, err := validateLocked(input.LockedActivities, start, end)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
+	}
+	locked, err = reserveRequired(locked, input.Preferences.MustDos, input.ExcludedTitles, start, end)
+	if err != nil {
+		writeError(w, http.StatusUnprocessableEntity, err.Error())
+		return
+	}
+	// Fixed items must not be suggested again in an unlocked gap.
+	for _, item := range locked {
+		input.ExcludedTitles = append(input.ExcludedTitles, item.Title)
 	}
 
 	selected, source, err := h.selectGenerator(input.Mode)
@@ -224,7 +240,7 @@ func (h *handler) generate(w http.ResponseWriter, r *http.Request) {
 
 	ctx, cancel := context.WithTimeout(r.Context(), h.timeout)
 	defer cancel()
-	activities, err := h.fill(ctx, selected, start, end, locked, input.ExcludedTitles, input.PreviousTitles)
+	activities, err := h.fill(ctx, selected, start, end, locked, input.ExcludedTitles, input.PreviousTitles, generator.Input{DayType: input.DayType, Preferences: input.Preferences})
 	if err != nil {
 		if errors.Is(err, context.DeadlineExceeded) || errors.Is(ctx.Err(), context.DeadlineExceeded) {
 			writeError(w, http.StatusGatewayTimeout, "Plan generation timed out. Try again.")
@@ -277,7 +293,7 @@ func validateLocked(input []activity, start, end int) ([]activity, error) {
 	for _, item := range locked {
 		itemStart, errStart := parseMinutes(item.StartTime)
 		itemEnd, errEnd := parseMinutes(item.EndTime)
-		if errStart != nil || errEnd != nil || itemStart < cursor || itemEnd <= itemStart || itemEnd > end || strings.TrimSpace(item.Title) == "" || strings.TrimSpace(item.Description) == "" {
+		if errStart != nil || errEnd != nil || itemStart < cursor || itemEnd <= itemStart || itemEnd > end || !validTitle(item.Title) || strings.TrimSpace(item.Description) == "" || utf8.RuneCountInString(item.Description) > 500 {
 			return nil, errors.New("Locked activities must have a title and description, fit inside the block, and not overlap.")
 		}
 		cursor = itemEnd
@@ -285,12 +301,12 @@ func validateLocked(input []activity, start, end int) ([]activity, error) {
 	return locked, nil
 }
 
-func (h *handler) fill(ctx context.Context, g generator.Generator, start, end int, locked []activity, excluded, previous []string) ([]activity, error) {
+func (h *handler) fill(ctx context.Context, g generator.Generator, start, end int, locked []activity, excluded, previous []string, input generator.Input) ([]activity, error) {
 	result := make([]activity, 0, len(locked)+8)
 	cursor := start
 	for _, item := range locked {
 		itemStart, _ := parseMinutes(item.StartTime)
-		generated, err := generateGap(ctx, g, itemStart-cursor, cursor, excluded, previous)
+		generated, err := generateGap(ctx, g, itemStart-cursor, cursor, excluded, previous, input)
 		if err != nil {
 			return nil, err
 		}
@@ -298,7 +314,7 @@ func (h *handler) fill(ctx context.Context, g generator.Generator, start, end in
 		result = append(result, item)
 		cursor, _ = parseMinutes(item.EndTime)
 	}
-	generated, err := generateGap(ctx, g, end-cursor, cursor, excluded, previous)
+	generated, err := generateGap(ctx, g, end-cursor, cursor, excluded, previous, input)
 	if err != nil {
 		return nil, err
 	}
@@ -306,14 +322,15 @@ func (h *handler) fill(ctx context.Context, g generator.Generator, start, end in
 	return result, nil
 }
 
-func generateGap(ctx context.Context, g generator.Generator, minutes, start int, excluded, previous []string) ([]activity, error) {
+func generateGap(ctx context.Context, g generator.Generator, minutes, start int, excluded, previous []string, input generator.Input) ([]activity, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
 	if minutes == 0 {
 		return nil, nil
 	}
-	drafted, err := generator.GenerateFresh(ctx, g, minutes, excluded, previous)
+	input.Minutes, input.ExcludedTitles = minutes, excluded
+	drafted, err := generator.GenerateFresh(ctx, g, input, previous)
 	if ctxErr := ctx.Err(); ctxErr != nil {
 		return nil, ctxErr
 	}
@@ -326,6 +343,11 @@ func generateGap(ctx context.Context, g generator.Generator, minutes, start int,
 	result := make([]activity, 0, len(drafted))
 	cursor := start
 	for _, item := range drafted {
+		for _, veto := range excluded {
+			if generator.NormalizeTitle(item.Title) == generator.NormalizeTitle(veto) {
+				return nil, errors.New("Generator repeated an excluded or fixed activity. Try again.")
+			}
+		}
 		next := cursor + item.DurationMinutes
 		result = append(result, activity{
 			Title:       item.Title,

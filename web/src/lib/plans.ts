@@ -6,6 +6,14 @@ export type Activity = {
 };
 
 export type PlanMode = "demo" | "ai";
+export type DayType = "lazy" | "focus" | "recovery" | "social" | "errands" | "active";
+export type MustDo = { title: string; duration_minutes: number };
+export type PlanPreferences = {
+  energy: "low" | "medium" | "high";
+  budget: "free" | "low" | "flexible";
+  place: "anywhere" | "home" | "outside";
+  must_dos: MustDo[];
+};
 
 export type PlanResult = {
   activities: Activity[];
@@ -43,6 +51,8 @@ type GeneratePlanOptions = {
   excludedTitles: string[];
   previousTitles?: string[];
   mode: PlanMode;
+  dayType: DayType;
+  preferences: PlanPreferences;
 };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -168,7 +178,7 @@ function validateActivities(value: unknown, startTime: string, endTime: string):
 }
 
 export async function generatePlan(options: GeneratePlanOptions, signal?: AbortSignal): Promise<PlanResult> {
-  const { startTime, endTime, lockedActivities, excludedTitles, previousTitles = [], mode } = options;
+  const { startTime, endTime, lockedActivities, excludedTitles, previousTitles = [], mode, dayType, preferences } = options;
   const { response, body } = await requestJson(
     "/plans/generate",
     {
@@ -181,6 +191,8 @@ export async function generatePlan(options: GeneratePlanOptions, signal?: AbortS
         excluded_titles: excludedTitles,
         previous_titles: previousTitles,
         mode,
+        day_type: dayType,
+        preferences,
       }),
     },
     PLAN_TIMEOUT_MS,

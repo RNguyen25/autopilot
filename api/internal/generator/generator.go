@@ -6,6 +6,7 @@ import (
 	"math/rand"
 	"strings"
 	"unicode"
+	"unicode/utf8"
 )
 
 // ErrNoActivities indicates that no catalog entries remain after exclusions.
@@ -18,18 +19,42 @@ type Activity struct {
 	DurationMinutes int    `json:"duration_minutes"`
 }
 
-// Generator drafts a Lazy plan for a free block. Implementations return ordered
-// activities whose positive durations sum exactly to minutes, skipping excluded
-// titles.
+// Input contains the context needed to draft one free block. Required items are
+// reserved by the caller and should also appear in ExcludedTitles.
+type Input struct {
+	Minutes        int         `json:"minutes"`
+	DayType        string      `json:"day_type"`
+	Preferences    Preferences `json:"preferences"`
+	ExcludedTitles []string    `json:"excluded_titles"`
+}
+
+// Preferences are explicit choices for this plan. MustDos are scheduled by the
+// caller before the generator fills the remaining free time.
+type Preferences struct {
+	Energy  string             `json:"energy"`
+	Budget  string             `json:"budget"`
+	Place   string             `json:"place"`
+	MustDos []RequiredActivity `json:"must_dos"`
+}
+
+// RequiredActivity is a user-selected activity reserved outside generated time.
+type RequiredActivity struct {
+	Title           string `json:"title"`
+	DurationMinutes int    `json:"duration_minutes"`
+}
+
+// Generator drafts a plan for a free block. Implementations return ordered
+// activities whose positive durations sum exactly to Input.Minutes, skipping
+// excluded titles.
 type Generator interface {
-	Generate(ctx context.Context, minutes int, excluded []string) ([]Activity, error)
+	Generate(ctx context.Context, input Input) ([]Activity, error)
 }
 
 // Local builds plans from the catalog without network access.
 type Local struct{}
 
-func (Local) Generate(ctx context.Context, minutes int, excluded []string) ([]Activity, error) {
-	return generateLocal(ctx, minutes, excluded, func(pool []Activity) {
+func (Local) Generate(ctx context.Context, input Input) ([]Activity, error) {
+	return generateLocal(ctx, input.Minutes, input.ExcludedTitles, func(pool []Activity) {
 		rand.Shuffle(len(pool), func(i, j int) { pool[i], pool[j] = pool[j], pool[i] })
 	})
 }
@@ -79,19 +104,21 @@ func generateLocal(ctx context.Context, minutes int, excluded []string, shuffle 
 // GenerateFresh asks for new titles by temporarily treating previous as
 // exclusions. Local generation can reuse its pool after hard vetoes when
 // history alone exhausts it; other generator errors are returned unchanged.
-func GenerateFresh(ctx context.Context, g Generator, minutes int, excluded, previous []string) ([]Activity, error) {
+func GenerateFresh(ctx context.Context, g Generator, input Input, previous []string) ([]Activity, error) {
 	if len(previous) == 0 {
-		return g.Generate(ctx, minutes, excluded)
+		return g.Generate(ctx, input)
 	}
-	avoid := make([]string, 0, len(excluded)+len(previous))
-	avoid = append(avoid, excluded...)
+	avoid := make([]string, 0, len(input.ExcludedTitles)+len(previous))
+	avoid = append(avoid, input.ExcludedTitles...)
 	avoid = append(avoid, previous...)
-	plan, err := g.Generate(ctx, minutes, avoid)
+	withHistory := input
+	withHistory.ExcludedTitles = avoid
+	plan, err := g.Generate(ctx, withHistory)
 	if err == nil || !errors.Is(err, ErrNoActivities) || !isLocal(g) {
 		return plan, err
 	}
 
-	plan, err = g.Generate(ctx, minutes, excluded)
+	plan, err = g.Generate(ctx, input)
 	if err != nil {
 		return nil, err
 	}
@@ -146,6 +173,9 @@ func Validate(activities []Activity, minutes int) error {
 	for _, item := range activities {
 		if strings.TrimSpace(item.Title) == "" || strings.TrimSpace(item.Description) == "" || item.DurationMinutes <= 0 {
 			return errors.New("generator returned an incomplete activity")
+		}
+		if utf8.RuneCountInString(item.Title) > maxPromptTitleRunes {
+			return errors.New("generator returned an activity title longer than 80 characters")
 		}
 		if item.DurationMinutes > minutes-total {
 			return errors.New("generator did not fill the time block exactly")
@@ -265,6 +295,10 @@ func titleKey(title string) string {
 	}
 	return strings.TrimSpace(b.String())
 }
+
+// NormalizeTitle returns the key used for matching titles after case,
+// punctuation, symbol, and whitespace normalization.
+func NormalizeTitle(title string) string { return titleKey(title) }
 
 func titleSet(titles []string) map[string]bool {
 	set := make(map[string]bool, len(titles))

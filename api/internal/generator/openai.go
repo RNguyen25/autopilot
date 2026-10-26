@@ -28,9 +28,14 @@ type OpenAI struct {
 	Client  *http.Client // defaults to a client with a 25-second timeout
 }
 
-func (g OpenAI) Generate(ctx context.Context, minutes int, excluded []string) ([]Activity, error) {
-	if minutes < 1 {
-		return nil, errors.New("the free block must be at least one minute")
+func (g OpenAI) Generate(ctx context.Context, input Input) ([]Activity, error) {
+	instructions, err := buildInstructions(input.DayType)
+	if err != nil {
+		return nil, err
+	}
+	userInput, err := buildInput(input)
+	if err != nil {
+		return nil, err
 	}
 	if strings.TrimSpace(g.APIKey) == "" {
 		return nil, errors.New("OPENAI_API_KEY is not set on the API server")
@@ -44,9 +49,9 @@ func (g OpenAI) Generate(ctx context.Context, minutes int, excluded []string) ([
 		"model":        model,
 		"store":        false,
 		"instructions": instructions,
-		"input":        buildInput(minutes, excluded),
+		"input":        userInput,
 		"text": map[string]any{"format": map[string]any{
-			"type": "json_schema", "name": "lazy_schedule", "strict": true, "schema": planSchema,
+			"type": "json_schema", "name": "autopilot_schedule", "strict": true, "schema": planSchema,
 		}},
 	})
 	if err != nil {
@@ -75,7 +80,7 @@ func (g OpenAI) Generate(ctx context.Context, minutes int, excluded []string) ([
 	if err != nil {
 		return nil, err
 	}
-	return fitPlan(drafts, minutes, excluded)
+	return fitPlan(drafts, input.Minutes, input.ExcludedTitles)
 }
 
 // genError keeps a readable message while preserving the cause for errors.Is.

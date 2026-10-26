@@ -1,12 +1,12 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
-import { generatePlan, getApiHealth, type Activity } from "../lib/plans";
+import { generatePlan, getApiHealth, type Activity, type MustDo } from "../lib/plans";
 import { fitRemaining } from "../lib/adaptive-plan";
 import WellbeingStudio from "../components/WellbeingStudio";
 import {
   MODES, formatDuration, formatTime, generateLocalPlan, minutesToTime, parsePriorities,
-  timeToMinutes, type Budget, type DayMode, type Energy, type Place,
+  normalizeActivityTitle, timeToMinutes, type Budget, type DayMode, type Energy, type Place,
 } from "../lib/local-planner";
 
 type Item = Activity & { id: string; locked: boolean; status: "pending" | "done" | "skipped" };
@@ -14,7 +14,7 @@ type Feedback = { fit: number; energy: number; reuse: boolean };
 type Session = {
   id: string; createdAt: number; mode: DayMode; start: string; end: string;
   source: "curated" | "ai"; phase: "review" | "running" | "complete";
-  items: Item[]; priorities: string; budget: Budget; energy: Energy; place?: Place;
+  items: Item[]; priorities: string; mustDos?: MustDo[]; budget: Budget; energy: Energy; place?: Place;
   excludedTitles?: string[]; feedback?: Feedback; updatedAt?: number;
   activeItemId?: string; timerStartedAt?: number; timerElapsedMs?: number; reminders?: boolean;
 };
@@ -23,6 +23,20 @@ const STORE = "autopilot-product-v1";
 const itemKey = (item: Activity) => [item.start_time, item.end_time, item.title, item.description].join("|");
 const id = () => crypto.randomUUID();
 const modeInfo = (mode: DayMode) => MODES.find((item) => item.id === mode) ?? MODES[0];
+const normalizedTitle = normalizeActivityTitle;
+function isValidMustDoTitle(title: string) {
+  const trimmed = title.trim();
+  return Array.from(trimmed).length >= 1 && Array.from(trimmed).length <= 80 && !/\p{Cc}/u.test(trimmed) && normalizedTitle(trimmed) !== "";
+}
+function restoreMustDos(value: unknown, legacyTitles = ""): MustDo[] {
+  if (!Array.isArray(value)) return parsePriorities(legacyTitles).map((title) => ({ title, duration_minutes: 15 }));
+  return value.flatMap((item) => {
+    if (typeof item !== "object" || item === null || Array.isArray(item)) return [];
+    const mustDo = item as Partial<MustDo>;
+    if (typeof mustDo.title !== "string" || typeof mustDo.duration_minutes !== "number") return [];
+    return [{ title: mustDo.title, duration_minutes: mustDo.duration_minutes }];
+  }).slice(0, 4);
+}
 function suggestedTimes() {
   const now = new Date();
   let next = Math.ceil((now.getHours() * 60 + now.getMinutes() + 5) / 15) * 15;
@@ -36,7 +50,7 @@ export default function Home() {
   const [start, setStart] = useState("14:00");
   const [end, setEnd] = useState("16:00");
   const [mode, setMode] = useState<DayMode>("lazy");
-  const [priorities, setPriorities] = useState("");
+  const [mustDos, setMustDos] = useState<MustDo[]>([]);
   const [budget, setBudget] = useState<Budget>("free");
   const [energy, setEnergy] = useState<Energy>("low");
   const [place, setPlace] = useState<Place>("anywhere");
@@ -62,18 +76,18 @@ export default function Home() {
   useEffect(() => {
     const timer = window.setTimeout(() => {
       try {
-        const saved = JSON.parse(localStorage.getItem(STORE) ?? "null") as { session?: Session; history?: Session[] } | null;
+        const saved = JSON.parse(localStorage.getItem(STORE) ?? "null") as { session?: Session; history?: Session[]; engine?: "curated" | "ai" } | null;
         const savedHistory = Array.isArray(saved?.history) ? saved.history.slice(0, 20) : [];
         if (saved?.session && Array.isArray(saved.session.items)) {
           setSession(saved.session);
           setMode(saved.session.mode);
           setStart(saved.session.start);
           setEnd(saved.session.end);
-          setPriorities(saved.session.priorities ?? "");
+          setMustDos(restoreMustDos(saved.session.mustDos, saved.session.priorities ?? ""));
           setBudget(saved.session.budget ?? "free");
           setEnergy(saved.session.energy ?? "low");
           setPlace(saved.session.place ?? "anywhere");
-          setUseAI(saved.session.source === "ai");
+          setUseAI(saved.engine ? saved.engine === "ai" : saved.session.source === "ai");
           if (saved.session.phase === "complete" && !savedHistory.some((entry) => entry.id === saved.session?.id)) {
             savedHistory.unshift(saved.session);
           }
@@ -81,6 +95,7 @@ export default function Home() {
           const suggested = suggestedTimes();
           setStart(suggested.start);
           setEnd(suggested.end);
+          setUseAI(saved?.engine === "ai");
         }
         setHistory(savedHistory.slice(0, 20));
       } catch { /* Planning still works without browser storage. */ }
@@ -90,8 +105,8 @@ export default function Home() {
   }, []);
   useEffect(() => {
     if (!ready) return;
-    try { localStorage.setItem(STORE, JSON.stringify({ session, history })); } catch { /* Storage can be disabled. */ }
-  }, [ready, session, history]);
+    try { localStorage.setItem(STORE, JSON.stringify({ session, history, engine: useAI ? "ai" : "curated" })); } catch { /* Storage can be disabled. */ }
+  }, [ready, session, history, useAI]);
   useEffect(() => {
     const controller = new AbortController();
     void getApiHealth(controller.signal).then((health) => setAiAvailable(health.ai_available)).catch(() => setAiAvailable(false));
@@ -122,8 +137,16 @@ export default function Home() {
 
   const minutes = timeToMinutes(end) - timeToMinutes(start);
   const valid = Number.isFinite(minutes) && minutes >= 30 && minutes <= 480;
+  const mustDoTitleKeys = new Set<string>();
+  const mustDosValid = mustDos.length <= 4 && mustDos.every((item) => {
+    const titleKey = normalizedTitle(item.title);
+    const valid = isValidMustDoTitle(item.title) && !mustDoTitleKeys.has(titleKey) && Number.isInteger(item.duration_minutes) && item.duration_minutes >= 1 && item.duration_minutes <= 480;
+    mustDoTitleKeys.add(titleKey);
+    return valid;
+  });
+  const mustDosFit = mustDos.reduce((sum, item) => sum + (Number.isInteger(item.duration_minutes) ? item.duration_minutes : 0), 0) <= minutes;
+  const canCreatePlan = valid && mustDosValid && mustDosFit;
   const chosen = modeInfo(mode);
-  const personalized = Boolean(priorities.trim()) || budget !== "free" || energy !== "low" || place !== "anywhere";
   const completed = session?.items.filter((item) => item.status === "done").length ?? 0;
   const handled = session?.items.filter((item) => item.status !== "pending").length ?? 0;
   const progress = session?.items.length ? Math.round(handled / session.items.length * 100) : 0;
@@ -164,23 +187,55 @@ export default function Home() {
     try {
       const fixed: Activity[] = retained.map(({ title, description, start_time, end_time }) => ({ title, description, start_time, end_time }));
       const vetoes = [...new Set([...(existing?.excludedTitles ?? []), ...excluded])];
-      if (!quick && selectedMode === "lazy" && useAI && !aiAvailable && !personalized) throw new Error("AI needs a running API with an OpenAI key. Choose Curated for an instant plan.");
-      const ai = !quick && selectedMode === "lazy" && useAI && aiAvailable && !personalized;
-      const activities = ai
-        ? (await generatePlan({ startTime: selectedStart, endTime: selectedEnd, lockedActivities: fixed, excludedTitles: vetoes, previousTitles: previous, mode: "ai" })).activities
-        : generateLocalPlan({
+      const savedMustDos = existing
+        ? restoreMustDos(existing.mustDos, existing.priorities)
+        : mustDos;
+      const vetoedTitles = new Set(vetoes.map(normalizedTitle));
+      const selectedMustDos = savedMustDos
+        .filter((item) => !vetoedTitles.has(normalizedTitle(item.title)))
+        .map((item) => ({ title: item.title.trim(), duration_minutes: item.duration_minutes }));
+      if (!selectedMustDos.every((item) => isValidMustDoTitle(item.title) && Number.isInteger(item.duration_minutes) && item.duration_minutes >= 1 && item.duration_minutes <= 480)) {
+        throw new Error("Each must-do needs a title of 1–80 characters and a duration from 1 to 480 minutes.");
+      }
+      const lockedKeys = new Set(fixed.map((item) => normalizedTitle(item.title)));
+      const fixedMinutes = fixed.reduce((sum, item) => sum + timeToMinutes(item.end_time) - timeToMinutes(item.start_time), 0);
+      const unmatchedMustDoMinutes = selectedMustDos.filter((item) => !lockedKeys.has(normalizedTitle(item.title))).reduce((sum, item) => sum + item.duration_minutes, 0);
+      if (unmatchedMustDoMinutes > selectedMinutes - fixedMinutes) {
+        throw new Error("Your must-dos take longer than this time block. Shorten a duration or choose a longer block.");
+      }
+      const ai = !quick && useAI;
+      if (ai && !aiAvailable) throw new Error("AI needs a running API with an OpenAI key. Choose Curated for an instant plan.");
+      const generated = ai
+        ? await generatePlan({
+          startTime: selectedStart,
+          endTime: selectedEnd,
+          lockedActivities: fixed,
+          excludedTitles: vetoes,
+          previousTitles: previous,
+          mode: "ai",
+          dayType: selectedMode,
+          preferences: { energy, budget, place, must_dos: selectedMustDos },
+        })
+        : {
+          activities: generateLocalPlan({
           mode: selectedMode, startTime: selectedStart, endTime: selectedEnd, seed: Date.now() + Math.floor(Math.random() * 1000),
           lockedActivities: fixed, excludedTitles: vetoes, previousTitles: previous,
-          priorities: parsePriorities(priorities), favoriteTitles: favorites, budget, energy, place,
-        });
+          mustDos: selectedMustDos, favoriteTitles: favorites, budget, energy, place,
+          }),
+          source: "demo" as const,
+        };
+      const activities = generated.activities;
       const old = new Map(retained.map((item) => [itemKey(item), item]));
       const items: Item[] = activities.map((activity) => old.get(itemKey(activity)) ?? { ...activity, id: id(), locked: false, status: "pending" });
+      const requiredTitles = selectedMustDos.map((item) => item.title);
+      const selectedPriorities = requiredTitles.join("\n");
       setSession({
         id: existing?.id ?? id(), createdAt: existing?.createdAt ?? Date.now(),
-        mode: selectedMode, start: selectedStart, end: selectedEnd, source: ai ? "ai" : "curated", phase: "review",
-        items, priorities, budget, energy, place, excludedTitles: vetoes, updatedAt: Date.now(),
+        mode: selectedMode, start: selectedStart, end: selectedEnd, source: generated.source === "ai" ? "ai" : "curated", phase: "review",
+        items, priorities: selectedPriorities, mustDos: selectedMustDos, budget, energy, place, excludedTitles: vetoes, updatedAt: Date.now(),
       });
-      if (quick) { setMode(selectedMode); setStart(selectedStart); setEnd(selectedEnd); setUseAI(false); }
+      setMustDos(selectedMustDos);
+      if (quick) { setMode(selectedMode); setStart(selectedStart); setEnd(selectedEnd); }
       setTab("plan");
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Something went wrong. Please try again.");
@@ -238,13 +293,14 @@ export default function Home() {
   function newPlan() {
     if (session) setHistory((current) => [session, ...current.filter((entry) => entry.id !== session.id)].slice(0, 20));
     const suggested = suggestedTimes();
-    setStart(suggested.start); setEnd(suggested.end); setPriorities(""); setPlace("anywhere");
+    setStart(suggested.start); setEnd(suggested.end); setMustDos([]); setPlace("anywhere");
     setSession(null); setTab("plan"); setError(""); setEditing(null); setFocusOpen(false); setRescueMessage(""); setPreviousRescue(null);
-    setFit(0); setEnergyRating(0); setReuse(null); setUseAI(false);
+    setFit(0); setEnergyRating(0); setReuse(null);
   }
   function reopen(entry: Session) {
     setSession(entry); setMode(entry.mode); setStart(entry.start); setEnd(entry.end);
-    setPriorities(entry.priorities ?? ""); setBudget(entry.budget ?? "free"); setEnergy(entry.energy ?? "low"); setPlace(entry.place ?? "anywhere");
+    setBudget(entry.budget ?? "free"); setEnergy(entry.energy ?? "low"); setPlace(entry.place ?? "anywhere");
+    setMustDos(restoreMustDos(entry.mustDos, entry.priorities ?? ""));
     setUseAI(entry.source === "ai");
     setTab("plan"); setError(""); setFocusOpen(false); setRescueMessage(""); setPreviousRescue(null);
   }
@@ -356,12 +412,12 @@ export default function Home() {
           <p className="eyebrow">A LITTLE LESS DECIDING</p>
           <h1>Make room for<br /><em>what matters.</em></h1>
           <p className="hero-copy">Your free time has potential. Pick a feeling, set a time, and we’ll take care of what comes next.</p>
-          <div className="quick-start"><button className="button dark" type="button" disabled={working} onClick={quickPlan}>✳ &nbsp; Pick for me <span>→</span></button><span>A simple 60-minute plan shaped by your choices.</span></div>
+          <div className="quick-start"><button className="button dark" type="button" disabled={working} onClick={quickPlan}>✳ &nbsp; Pick for me <span>→</span></button><span>A simple curated 60-minute plan shaped by your choices.</span></div>
           <div className="section-title"><small>01 / PICK YOUR PACE</small><h2>How do you want to feel?</h2><p>There’s no wrong kind of day.</p></div>
           <div className="mode-grid" role="group" aria-label="Choose a day mode">{MODES.map((option) => <button
             type="button" key={option.id} aria-pressed={mode === option.id}
             className={"mode-card tone-" + option.tone + (mode === option.id ? " selected" : "")}
-            onClick={() => { setMode(option.id); setUseAI(false); setError(""); }}>
+            onClick={() => { setMode(option.id); setError(""); }}>
             <span className="mode-top"><span className="mode-symbol">{option.symbol}</span><span className="mode-check">{mode === option.id ? "✓" : ""}</span></span>
             <strong>{option.name}</strong><small>{option.short}</small>
           </button>)}</div>
@@ -374,18 +430,27 @@ export default function Home() {
             <label className="field-title">WHEN ARE YOU FREE?</label>
             <div className="time-fields"><label><span>From</span><input type="time" value={start} onChange={(event) => setStart(event.target.value)} required /></label><span>→</span><label><span>Until</span><input type="time" value={end} onChange={(event) => setEnd(event.target.value)} required /></label></div>
             <p className={"duration-note" + (!valid ? " invalid" : "")}>◷ &nbsp;{valid ? formatDuration(minutes) + " of time, all yours" : "Choose 30 minutes to 8 hours on the same day"}</p>
-            <label className="text-field"><span>{mode === "focus" ? "ANY MUST-DOS?" : mode === "errands" ? "ANY ERRANDS TO INCLUDE?" : "ANYTHING TO INCLUDE?"}</span><textarea rows={2} maxLength={240} placeholder={mode === "focus" ? "e.g. Study for exam, draft proposal" : mode === "errands" ? "e.g. Groceries, pick up package" : "e.g. Call Sam, read outside"} value={priorities} onChange={(event) => setPriorities(event.target.value)} /><small>Optional · up to four, separated by commas or new lines.</small></label>
+            <div className="must-do-editor">
+              <div className="must-do-heading"><span className="field-title">WHAT MUST GET DONE?</span><button type="button" onClick={() => setMustDos((items) => [...items, { title: "", duration_minutes: 15 }])} disabled={mustDos.length >= 4}>+ Add a must-do</button></div>
+              {mustDos.length === 0 ? <p className="must-do-empty">Add up to four required activities. Each starts at 15 minutes; adjust the time for each one.</p> : <div className="must-do-list">{mustDos.map((item, index) => <div className="must-do-row" key={index}>
+                <label><span>Activity {index + 1}</span><input type="text" aria-label={`Must-do ${index + 1}`} maxLength={80} placeholder={mode === "errands" ? "e.g. Pick up package" : mode === "focus" ? "e.g. Draft the proposal" : "e.g. Call Sam"} value={item.title} onChange={(event) => setMustDos((items) => items.map((current, currentIndex) => currentIndex === index ? { ...current, title: event.target.value } : current))} /></label>
+                <label className="must-do-duration"><span>Minutes</span><input type="number" aria-label={`Duration for must-do ${index + 1} in minutes`} min={1} max={480} step={1} value={Number.isFinite(item.duration_minutes) ? item.duration_minutes : ""} onChange={(event) => setMustDos((items) => items.map((current, currentIndex) => currentIndex === index ? { ...current, duration_minutes: event.target.value === "" ? Number.NaN : Number(event.target.value) } : current))} /></label>
+                <button className="must-do-remove" type="button" aria-label={`Remove must-do ${index + 1}`} onClick={() => setMustDos((items) => items.filter((_, currentIndex) => currentIndex !== index))}>×</button>
+              </div>)}</div>}
+              {!mustDosValid && <p className="must-do-note invalid">Add a title of 1–80 characters and a whole duration from 1 to 480 minutes for each must-do.</p>}
+              {mustDosValid && !mustDosFit && <p className="must-do-note invalid">Your must-dos need more time than this block. Shorten a duration or choose a longer block.</p>}
+            </div>
             <details className="personal-details"><summary>More preferences <span>⌄</span></summary><div className="preference"><span className="field-title">ENERGY RIGHT NOW</span><div className="segmented">{(["low", "medium", "high"] as Energy[]).map((value) => <button type="button" key={value} className={energy === value ? "selected" : ""} onClick={() => setEnergy(value)}>{value}</button>)}</div></div><div className="preference"><span className="field-title">BUDGET</span><div className="segmented">{(["free", "low", "flexible"] as Budget[]).map((value) => <button type="button" key={value} className={budget === value ? "selected" : ""} onClick={() => setBudget(value)}>{value === "low" ? "under $25" : value}</button>)}</div></div><div className="preference"><span className="field-title">WHERE?</span><div className="segmented">{(["anywhere", "home", "outside"] as Place[]).map((value) => <button type="button" key={value} className={place === value ? "selected" : ""} onClick={() => setPlace(value)}>{value}</button>)}</div></div></details>
-            {mode === "lazy" && <div className="preference"><span className="field-title">IDEA SOURCE</span><div className="source-options"><button type="button" className={!useAI || personalized ? "selected" : ""} onClick={() => setUseAI(false)}><span>✳</span><strong>Curated</strong><small>Works right away</small></button><button type="button" className={useAI && !personalized ? "selected" : ""} disabled={!aiAvailable || personalized} onClick={() => setUseAI(true)}><span>✦</span><strong>AI ideas</strong><small>{personalized ? "Use curated for preferences" : aiAvailable ? "Basic plan only" : "Needs API key"}</small></button></div></div>}
+            <div className="preference"><span className="field-title">PLAN ENGINE</span><div className="source-options" role="group" aria-label="Choose plan engine"><button type="button" aria-pressed={!useAI} className={!useAI ? "selected" : ""} onClick={() => setUseAI(false)}><span>✳</span><strong>Curated</strong><small>Works without an API key</small></button><button type="button" aria-pressed={useAI} className={useAI ? "selected" : ""} disabled={!aiAvailable} onClick={() => setUseAI(true)}><span>✦</span><strong>AI ideas</strong><small>{aiAvailable ? "Uses your day type and preferences" : "Needs a running API and OpenAI key"}</small></button></div>{!aiAvailable && <p className="source-note" role="status">AI is unavailable until the API is running with OPENAI_API_KEY. Curated plans work on this device.</p>}</div>
             {error && <p className="error" role="alert">{error}</p>}
-            <button className="button dark generate" type="submit" disabled={!valid || working}>{working ? "Making your plan…" : "Make my plan"} <span>→</span></button>
+            <button className="button dark generate" type="submit" disabled={!canCreatePlan || working}>{working ? "Making your plan…" : "Make my plan"} <span>→</span></button>
             <p className="privacy-note">♙ &nbsp;Your plans stay on this device.</p>
           </form>
           <div className="side-quote"><span>“</span><p>Less time deciding.<br />More time actually doing.</p></div>
         </aside>
       </div> : <div className="session-view animate-in">
         <div className="session-top"><button type="button" className="back-link" onClick={newPlan}>← &nbsp; New plan</button><span>{new Date(session.createdAt).toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" })}</span></div>
-        <div className="session-heading"><div><p className="eyebrow">YOUR DAY, YOUR WAY</p><h1>{session.phase === "complete" ? "A day well spent" : session.phase === "running" ? "You’re in motion" : "Here’s your plan"}<span>.</span></h1><p>{session.phase === "review" ? "Make it feel right, then start when you’re ready." : session.phase === "running" ? "One thing at a time. You’ve got this." : "Take a breath and see what you made happen."}</p></div><div className={"session-mode tone-" + modeInfo(session.mode).tone}><span>{modeInfo(session.mode).symbol}</span><div><strong>{modeInfo(session.mode).name}</strong><small>{formatTime(session.start)} – {formatTime(session.end)}</small></div></div></div>
+        <div className="session-heading"><div><p className="eyebrow">YOUR DAY, YOUR WAY</p><h1>{session.phase === "complete" ? "A day well spent" : session.phase === "running" ? "You’re in motion" : "Here’s your plan"}<span>.</span></h1><p>{session.phase === "review" ? "Make it feel right, then start when you’re ready." : session.phase === "running" ? "One thing at a time. You’ve got this." : "Take a breath and see what you made happen."}</p></div><div className={"session-mode tone-" + modeInfo(session.mode).tone}><span>{modeInfo(session.mode).symbol}</span><div><strong>{modeInfo(session.mode).name}</strong><small>{formatTime(session.start)} – {formatTime(session.end)} · {session.source === "ai" ? "AI" : "Curated"}</small></div></div></div>
         <div className="session-layout">
           <section className="timeline-panel" aria-labelledby="timeline-title"><div className="panel-heading"><div><small>THE FLOW</small><h2 id="timeline-title">Your timeline</h2></div><span>{formatDuration(timeToMinutes(session.end) - timeToMinutes(session.start))}</span></div>
             <div className="timeline">{session.items.map((item, index) => <article className={"activity-row" + (item.status === "pending" ? "" : " is-" + item.status)} key={item.id}>

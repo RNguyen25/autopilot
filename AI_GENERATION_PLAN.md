@@ -4,7 +4,7 @@ Tracks [#46](https://github.com/RNguyen25/autopilot/issues/46). Build on the exi
 
 ## Current state
 
-`api/internal/generator/openai.go` already calls the Responses API with structured output. The prompt is Lazy-only. `web/src/app/page.tsx` only uses it for Lazy with no custom preferences; other requests use the browser's curated planner. `/health` reports configuration, not a successful provider connection.
+The API and UI support all six day types with explicit preferences and timed must-dos. Go reserves must-dos and locks before filling gaps through the Responses API. Curated planning remains available without credentials. `/health` reports configuration, not a successful provider connection. Live model access, latency, and subjective mode/preference fit remain unverified until key setup.
 
 ## Build order
 
@@ -29,3 +29,12 @@ Tracks [#46](https://github.com/RNguyen25/autopilot/issues/46). Build on the exi
 Primary files: `web/src/app/page.tsx`, `web/src/lib/plans.ts`, `api/internal/plans/handler.go`, and `api/internal/generator/`.
 
 Reference: [OpenAI structured outputs](https://developers.openai.com/api/docs/guides/structured-outputs?api-mode=responses).
+
+## Resume checkpoint — 2026-10-26
+
+- Branch: `ai-generation-all-modes`, based on `phase-2-handoff` (PR #49). Worktree: `/private/tmp/autopilot-ai-generation`. Supabase work is separate.
+- Implemented: six contextual AI prompts; validated request preferences; fixed-duration must-dos reserved around locks; UI engine selection for all day types; matching curated behavior; source labels. Changes are WIP and unmerged.
+- Passed: Go race suite, Go vet, frontend lint, TypeScript, production build, and all six browser day-type mapping cases.
+- Browser suite: 11 passed, 9 failed. Resume by fixing ambiguous must-do/alert selectors and AI-health mock setup in `web/e2e/`, then rerun and address remaining failures. Existing traces are in the worktree's ignored `web/test-results/`.
+- Test ports: 3107/8107. Build with `NEXT_PUBLIC_API_URL=http://127.0.0.1:8107`; run Playwright with `E2E_WEB_PORT=3107 E2E_API_PORT=8107`, `GOCACHE=/private/tmp/autopilot-ai-gocache`, and `PLAYWRIGHT_BROWSERS_PATH=/private/tmp/autopilot-playwright`. Use `CI=1` so existing servers are never reused.
+- No API key configured or live calls made. Finish browser checks and review before opening the implementation PR; live model/preference fit remains deferred.

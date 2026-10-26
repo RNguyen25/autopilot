@@ -1,6 +1,6 @@
 # Autopilot
 
-Make a plan for a same-day block of free time. Choose Lazy day, Goal grind, Recovery, Social, Errand blitz, or Active recovery, then review a schedule that fills the block. The curated planner works in the browser without an API. Lazy day can also use AI when the Go API has an OpenAI key.
+Make a plan for a same-day block of free time. Choose Lazy day, Goal grind, Recovery, Social, Errand blitz, or Active recovery, then review a schedule that fills the block. Curated plans work in the browser; AI plans support all six day types and your preferences when the Go API has an OpenAI key.
 
 ## Run locally
 
@@ -23,7 +23,7 @@ The API listens on port 8080 by default. Keep the key in the API process environ
 
 ## Try it
 
-1. Choose a mode and a same-day time block. Optionally add up to four must-dos and open **More preferences** for energy, budget, and location. Select **Make my plan**, or use **Pick for me** for a 60-minute plan in one tap. If a well-rated mode exists in your saved days, that mode guides the quick plan.
+1. Choose a mode and a same-day time block. Optionally add up to four must-dos with their durations and open **More preferences** for energy, budget, and location. Choose **Curated** or **AI ideas**, then **Make my plan**. **Pick for me** makes a curated 60-minute plan; saved feedback can guide its mode.
 2. Lock, edit, or swap activities. Regenerate to change only unlocked activities.
 3. Start the block. The current activity has a countdown you can pause or resume. Open **Focus view** for a calmer screen. Mark an activity done, skip it, or move it later.
 4. If time gets tight, open **Plans changed? Fit the rest** and choose 15, 30, or 60 minutes. Autopilot keeps completed activities and must-dos, then trims extra ideas as needed.
@@ -61,4 +61,10 @@ npx playwright install chromium
 npm run test:e2e
 ```
 
-The browser suite uses controlled API responses and also exercises Demo against a local Go API. Automated AI provider tests use a mock Responses server. To make a live OpenAI request, set the API key and `OPENAI_LIVE_TEST=1`, then run `go test ./internal/generator -run TestOpenAILive -count=1 -v` from `api`.
+The browser suite uses controlled API responses and also exercises Demo against a local Go API. Automated provider tests use a mock Responses server; they require no OpenAI key. Live validation is deferred until credentials are configured. To sample all six types, set the key and `OPENAI_LIVE_TEST=1`, then run `go test ./internal/generator -run TestOpenAILive -count=1 -v` from `api`.
+
+### Generation contract
+
+`POST /plans/generate` keeps `{activities, source}` responses. `mode: demo|ai` selects the generator; `day_type` selects `lazy|focus|recovery|social|errands|active` (default `lazy`). `preferences` accepts `energy`, `budget`, `place`, and up to four `must_dos: [{title, duration_minutes}]`.
+
+Must-dos are reserved before generating free gaps. Matching locks count once; impossible combinations return 422. AI errors are surfaced without a curated fallback. The browser's curated planner supports every day type; the API's legacy Demo endpoint uses its Lazy catalog. Before hosting the AI endpoint publicly, add server-enforced request limits and a usage budget.

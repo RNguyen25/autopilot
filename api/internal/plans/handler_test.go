@@ -23,11 +23,14 @@ type generatorCall struct {
 }
 
 type testGenerator struct {
-	calls []generatorCall
-	fn    func(context.Context, int, []string) ([]generator.Activity, error)
+	calls  []generatorCall
+	inputs []generator.Input
+	fn     func(context.Context, int, []string) ([]generator.Activity, error)
 }
 
-func (g *testGenerator) Generate(ctx context.Context, minutes int, excluded []string) ([]generator.Activity, error) {
+func (g *testGenerator) Generate(ctx context.Context, input generator.Input) ([]generator.Activity, error) {
+	minutes, excluded := input.Minutes, input.ExcludedTitles
+	g.inputs = append(g.inputs, input)
 	g.calls = append(g.calls, generatorCall{minutes: minutes, excluded: append([]string(nil), excluded...)})
 	if g.fn != nil {
 		return g.fn(ctx, minutes, excluded)
@@ -91,9 +94,9 @@ func TestGenerateFillsGapsAndPreservesLockedContentAndExclusions(t *testing.T) {
 		t.Fatalf("source = %q, want demo", got.Source)
 	}
 	wantCalls := []generatorCall{
-		{minutes: 60, excluded: []string{"No screens", "Run"}},
-		{minutes: 30, excluded: []string{"No screens", "Run"}},
-		{minutes: 45, excluded: []string{"No screens", "Run"}},
+		{minutes: 60, excluded: []string{"No screens", "Run", "My walk", "  Dentist  "}},
+		{minutes: 30, excluded: []string{"No screens", "Run", "My walk", "  Dentist  "}},
+		{minutes: 45, excluded: []string{"No screens", "Run", "My walk", "  Dentist  "}},
 	}
 	if !reflect.DeepEqual(local.calls, wantCalls) {
 		t.Fatalf("generator calls = %#v, want %#v", local.calls, wantCalls)
@@ -119,7 +122,7 @@ func TestRegenerationHistoryAppliesToUnlockedGapsAndPreservesLocks(t *testing.T)
 	}) {
 		t.Fatalf("locked content was changed or moved: %#v", got.Activities)
 	}
-	wantExcluded := []string{"Hard veto", "Old unlocked activity"}
+	wantExcluded := []string{"Hard veto", "Saved locked activity", "Old unlocked activity"}
 	if len(local.calls) != 2 {
 		t.Fatalf("generator calls = %d, want two unlocked gaps", len(local.calls))
 	}
@@ -127,8 +130,8 @@ func TestRegenerationHistoryAppliesToUnlockedGapsAndPreservesLocks(t *testing.T)
 		if !reflect.DeepEqual(call.excluded, wantExcluded) {
 			t.Errorf("temporary exclusions = %v, want %v", call.excluded, wantExcluded)
 		}
-		if slices.Contains(call.excluded, "Saved locked activity") {
-			t.Errorf("locked title was incorrectly added to temporary exclusions: %v", call.excluded)
+		if !slices.Contains(call.excluded, "Saved locked activity") {
+			t.Errorf("locked title was not excluded from generation: %v", call.excluded)
 		}
 	}
 }

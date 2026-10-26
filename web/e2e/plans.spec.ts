@@ -1,8 +1,10 @@
 import { expect, test, type Page, type Route } from "@playwright/test";
 import path from "node:path";
 
+const WEB_PORT = process.env.E2E_WEB_PORT ?? "3000";
+const API_PORT = process.env.E2E_API_PORT ?? "8080";
 const CORS_HEADERS = {
-  "access-control-allow-origin": "http://127.0.0.1:3000",
+  "access-control-allow-origin": `http://127.0.0.1:${WEB_PORT}`,
   "access-control-allow-methods": "GET, POST, OPTIONS",
   "access-control-allow-headers": "content-type",
   "content-type": "application/json",
@@ -22,6 +24,13 @@ type GenerateRequest = {
   excluded_titles: string[];
   previous_titles: string[];
   mode: "demo" | "ai";
+  day_type: "lazy" | "focus" | "recovery" | "social" | "errands" | "active";
+  preferences: {
+    energy: "low" | "medium" | "high";
+    budget: "free" | "low" | "flexible";
+    place: "anywhere" | "home" | "outside";
+    must_dos: { title: string; duration_minutes: number }[];
+  };
 };
 
 type GenerateReply = { status?: number; body: unknown };
@@ -98,55 +107,73 @@ async function mockApi(
   return generateRequests;
 }
 
-test("defaults to Demo and sends the selected mode with the time block", async ({ page }) => {
+async function setFixedTimes(page: Page, end = "15:30") {
+  await page.getByLabel("From").fill("14:00");
+  await page.getByLabel("Until").fill(end);
+}
+
+async function selectAi(page: Page) {
+  const aiButton = page.getByRole("button", { name: /AI ideas/ });
+  await expect(aiButton).toBeEnabled();
+  await aiButton.click();
+}
+
+async function makePlan(page: Page) {
+  await page.getByRole("button", { name: /Make my plan/ }).click();
+  await expect(page.locator(".session-view")).toBeVisible();
+}
+
+test("defaults to curated planning and works without an API generation request", async ({ page }) => {
   const requests = await mockApi(page, { aiAvailable: true });
   await page.goto("/");
+  await setFixedTimes(page);
 
-  await expect(page.getByRole("radio", { name: /Demo/ })).toBeChecked();
-  await expect(page.getByRole("radio", { name: /AI/ })).toBeEnabled();
+  await expect(page.getByRole("button", { name: /Curated/ })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByRole("button", { name: /AI ideas/ })).toBeEnabled();
   if (process.env.E2E_SCREENSHOT_DIR) {
     await page.screenshot({ path: path.join(process.env.E2E_SCREENSHOT_DIR, "autopilot-setup.png"), fullPage: true, animations: "disabled" });
   }
-  await page.getByRole("button", { name: /Make plan/ }).click();
+  await makePlan(page);
 
-  await expect(page.getByRole("heading", { name: "Your plan" })).toBeVisible();
-  await expect(page.locator(".plan-summary")).toContainText("Demo");
-  expect(requests).toHaveLength(1);
-  expect(requests[0]).toMatchObject({
-    start_time: "14:00",
-    end_time: "15:30",
-    locked_activities: [],
-    excluded_titles: [],
-    previous_titles: [],
-    mode: "demo",
-  });
+  await expect(page.locator(".session-heading h1")).toContainText("Here’s your plan");
+  await expect(page.locator(".session-mode strong")).toHaveText("Lazy day");
+  expect(requests).toHaveLength(0);
+  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem("autopilot-product-v1") ?? "null"));
+  expect(saved.session.source).toBe("curated");
 });
 
 test("AI can be selected when available and is sent to the API", async ({ page }) => {
   const requests = await mockApi(page, { aiAvailable: true });
   await page.goto("/");
-  const aiMode = page.getByRole("radio", { name: /AI/ });
-  await expect(aiMode).toBeEnabled();
-  await aiMode.check();
-  await page.getByRole("button", { name: /Make AI plan/ }).click();
+  await setFixedTimes(page);
+  await selectAi(page);
+  await makePlan(page);
 
-  await expect(page.locator(".plan-summary")).toContainText("AI");
+  await expect(page.locator(".activity-card h3")).toHaveText("Ease into it");
   expect(requests).toHaveLength(1);
-  expect(requests[0].mode).toBe("ai");
+  expect(requests[0]).toMatchObject({
+    mode: "ai",
+    day_type: "lazy",
+    preferences: { energy: "low", budget: "free", place: "anywhere", must_dos: [] },
+  });
+  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem("autopilot-product-v1") ?? "null"));
+  expect(saved.session.source).toBe("ai");
 });
 
 test("editing preserves times and explicit locks survive regeneration", async ({ page }) => {
   const requests = await mockApi(page);
   await page.goto("/");
-  await page.getByRole("button", { name: /Make plan/ }).click();
-  const rows = page.locator(".timeline-item");
-  await rows.nth(0).getByRole("button", { name: "Lock" }).click();
-  await rows.nth(1).getByRole("button", { name: "Edit" }).click();
+  await setFixedTimes(page);
+  await selectAi(page);
+  await makePlan(page);
+  const rows = page.locator(".activity-row");
+  await rows.nth(0).getByRole("button", { name: /Lock$/ }).click();
+  await rows.nth(1).getByRole("button", { name: /Edit/ }).click();
   await page.getByLabel("Activity", { exact: true }).fill("My custom pause");
-  await page.getByLabel("Description").fill("A quiet moment I chose.");
+  await page.getByLabel("Details").fill("A quiet moment I chose.");
   await page.getByRole("button", { name: "Save changes" }).click();
 
-  await expect(rows.nth(1).getByRole("button", { name: "✓ Locked" })).toBeVisible();
+  await expect(rows.nth(1).getByRole("button", { name: /Locked/ })).toBeVisible();
   await expect(rows.nth(1).locator("time")).toHaveAttribute("dateTime", "14:30");
   await page.getByRole("button", { name: "Regenerate unlocked" }).click();
 
@@ -163,36 +190,38 @@ test("editing preserves times and explicit locks survive regeneration", async ({
   ]);
   await expect(rows.nth(1).getByText("My custom pause")).toBeVisible();
   await expect(rows.nth(1).locator("time")).toHaveAttribute("dateTime", "14:30");
-  await expect(rows.nth(0).getByRole("button", { name: "✓ Locked" })).toBeVisible();
-  await expect(rows.nth(1).getByRole("button", { name: "✓ Locked" })).toBeVisible();
+  await expect(rows.nth(0).getByRole("button", { name: /Locked/ })).toBeVisible();
+  await expect(rows.nth(1).getByRole("button", { name: /Locked/ })).toBeVisible();
 });
 
 test("replace regenerates the open slot and keeps explicit locks", async ({ page }) => {
   const requests = await mockApi(page);
   await page.goto("/");
-  await page.getByRole("button", { name: /Make plan/ }).click();
-  const rows = page.locator(".timeline-item");
-  await rows.nth(0).getByRole("button", { name: "Lock" }).click();
-  await rows.nth(2).getByRole("button", { name: "Replace Step outside" }).click();
+  await setFixedTimes(page);
+  await selectAi(page);
+  await makePlan(page);
+  const rows = page.locator(".activity-row");
+  await rows.nth(0).getByRole("button", { name: /Lock$/ }).click();
+  await rows.nth(2).getByRole("button", { name: /Swap/ }).click();
 
   expect(requests).toHaveLength(2);
   expect(requests[1].locked_activities).toEqual(initialActivities.slice(0, 2));
   expect(requests[1].excluded_titles).toEqual(["Step outside"]);
   expect(requests[1].previous_titles).toEqual([]);
   await expect(page.getByText("Replacement 1", { exact: true })).toBeVisible();
-  const nextRows = page.locator(".timeline-item");
-  await expect(nextRows.nth(0).getByRole("button", { name: "✓ Locked" })).toBeVisible();
-  await expect(nextRows.nth(1).getByRole("button", { name: "Lock" })).toBeVisible();
-  await expect(nextRows.nth(1).getByRole("button", { name: "✓ Locked" })).toHaveCount(0);
+  const nextRows = page.locator(".activity-row");
+  await expect(nextRows.nth(0).getByRole("button", { name: /Locked/ })).toBeVisible();
+  await expect(nextRows.nth(1).getByRole("button", { name: /Lock$/ })).toBeVisible();
+  await expect(nextRows.nth(1).getByRole("button", { name: /Locked/ })).toHaveCount(0);
 });
 
 test("AI explains that it is unavailable when the API has no key", async ({ page }) => {
   await mockApi(page, { aiAvailable: false });
   await page.goto("/");
 
-  await expect(page.getByText("AI unavailable. Set OPENAI_API_KEY on the API server.")).toBeVisible();
-  await expect(page.getByRole("radio", { name: /AI/ })).toBeDisabled();
-  await expect(page.getByRole("radio", { name: /Demo/ })).toBeChecked();
+  await expect(page.getByRole("status")).toContainText("OPENAI_API_KEY");
+  await expect(page.getByRole("button", { name: /AI ideas/ })).toBeDisabled();
+  await expect(page.getByRole("button", { name: /Curated/ })).toHaveAttribute("aria-pressed", "true");
 });
 
 test("an API generation failure is shown without a browser-generated fallback", async ({ page }) => {
@@ -200,47 +229,44 @@ test("an API generation failure is shown without a browser-generated fallback", 
     generate: () => ({ status: 503, body: { error: "AI generation is not configured on the API server." } }),
   });
   await page.goto("/");
-  await page.getByRole("button", { name: /Make plan/ }).click();
+  await setFixedTimes(page);
+  await selectAi(page);
+  await page.getByRole("button", { name: /Make my plan/ }).click();
 
-  await expect(page.locator(".error-message")).toHaveText("AI generation is not configured on the API server.");
+  await expect(page.getByRole("alert")).toHaveText("AI generation is not configured on the API server.");
   expect(requests).toHaveLength(1);
-  await expect(page.locator(".plan-view")).toHaveCount(0);
+  await expect(page.locator(".session-view")).toHaveCount(0);
   await expect(page.getByText("Ease into it", { exact: true })).toHaveCount(0);
 });
 
-test("retries an unreachable health check and enables AI after recovery", async ({ page }) => {
+test("keeps curated planning available when the health check cannot reach the API", async ({ page }) => {
   let healthChecks = 0;
   await page.route("**/health", async (route) => {
     healthChecks += 1;
-    if (healthChecks === 1) {
-      await route.abort();
-      return;
-    }
-    await jsonResponse(route, { status: "ok", source: "demo", ai_available: true });
-  });
-  await page.route("**/plans/generate", async (route) => {
-    await jsonResponse(route, { activities: initialActivities, source: "demo" });
+    await route.abort();
   });
   await page.goto("/");
 
-  await expect(page.getByText("API unavailable. Start the API to make a plan.")).toBeVisible();
-  await page.getByRole("button", { name: "Retry" }).click();
-  await expect(page.getByText("AI available")).toBeVisible();
-  await expect(page.getByRole("radio", { name: /AI/ })).toBeEnabled();
-  expect(healthChecks).toBe(2);
+  await expect(page.getByRole("status")).toContainText("Curated plans work on this device.");
+  await expect(page.getByRole("button", { name: /AI ideas/ })).toBeDisabled();
+  await expect(page.getByRole("button", { name: /Curated/ })).toBeEnabled();
+  await setFixedTimes(page);
+  await makePlan(page);
+  expect(healthChecks).toBe(1);
 });
 
 test("mode controls and timeline stay usable on a mobile viewport", async ({ page }) => {
   await mockApi(page, { aiAvailable: true });
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/");
-  await expect(page.getByRole("radio", { name: /Demo/ })).toBeVisible();
-  await expect(page.getByRole("radio", { name: /AI/ })).toBeVisible();
-  await expect(page.getByRole("radio", { name: /Demo/ })).toBeChecked();
-  await page.getByRole("button", { name: /Make plan/ }).click();
+  await expect(page.getByRole("button", { name: /Curated/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /AI ideas/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /Curated/ })).toHaveAttribute("aria-pressed", "true");
+  await setFixedTimes(page);
+  await makePlan(page);
 
-  await expect(page.getByRole("heading", { name: "Timeline" })).toBeVisible();
-  await expect(page.locator(".timeline-item").first().getByRole("button", { name: "Lock" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Your timeline" })).toBeVisible();
+  await expect(page.locator(".activity-row").first().getByRole("button", { name: /Lock$/ })).toBeVisible();
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   if (process.env.E2E_SCREENSHOT_DIR) {
     await page.screenshot({ path: path.join(process.env.E2E_SCREENSHOT_DIR, "autopilot-plan-mobile.png"), fullPage: true, animations: "disabled" });
@@ -270,98 +296,49 @@ test("times out while the response body is still streaming", async ({ page }) =>
     };
   });
   await page.goto("/");
-  await page.getByRole("button", { name: /Make plan/ }).click();
+  await setFixedTimes(page);
+  await selectAi(page);
+  await page.getByRole("button", { name: /Make my plan/ }).click();
 
-  await expect(page.locator(".error-message")).toHaveText("The plan took longer than 30 seconds to generate. Try again.");
-  await expect(page.locator(".plan-view")).toHaveCount(0);
+  await expect(page.getByRole("alert")).toHaveText("The plan service took too long to respond.");
+  await expect(page.locator(".session-view")).toHaveCount(0);
 });
 
-test("creates a Demo plan through the real local Go API", async ({ page }) => {
+test("the real local Go API still returns an exact demo plan without an OpenAI key", async ({ page }) => {
   const generationRequests: GenerateRequest[] = [];
-  const generationResponses: Array<Promise<{ activities: Activity[]; source: "demo" | "ai" }>> = [];
-  page.on("request", (request) => {
-    if (new URL(request.url()).pathname === "/plans/generate" && request.method() === "POST") {
-      generationRequests.push(request.postDataJSON() as GenerateRequest);
-    }
-  });
-  page.on("response", (response) => {
-    if (new URL(response.url()).pathname === "/plans/generate" && response.request().method() === "POST") {
-      generationResponses.push(response.json());
-    }
-  });
-
-  await page.goto("/");
-  await expect(page.getByText("API connected", { exact: true })).toBeVisible();
-  await page.getByLabel("End time").fill("17:00");
-  await page.getByRole("button", { name: /Make plan/ }).click();
-
-  await expect(page.getByRole("heading", { name: "Your plan" })).toBeVisible();
-  await expect(page.locator(".plan-summary")).toContainText("Demo");
-  await expect.poll(() => generationRequests.length).toBe(1);
-  await expect.poll(() => generationResponses.length).toBe(1);
-  const initialPlan = await generationResponses[0];
-  expect(initialPlan.source).toBe("demo");
-  expect(initialPlan.activities.length).toBeGreaterThan(1);
-
-  const rows = page.locator(".timeline-item");
-  await rows.nth(0).getByRole("button", { name: "Lock" }).click();
-  await page.getByRole("button", { name: "Regenerate unlocked" }).click();
-  await expect.poll(() => generationRequests.length).toBe(2);
-  await expect.poll(() => generationResponses.length).toBe(2);
-  const firstActivity = initialPlan.activities[0];
-  expect(generationRequests[1].locked_activities).toEqual([firstActivity]);
-  expect(generationRequests[1].previous_titles).toEqual(
-    initialPlan.activities.slice(1).map((item) => item.title),
-  );
-  const regeneratedPlan = await generationResponses[1];
-  expect(regeneratedPlan.activities).toContainEqual(firstActivity);
-  const regeneratedUnlocked = regeneratedPlan.activities.filter((item) =>
-    item.title !== firstActivity.title ||
-    item.description !== firstActivity.description ||
-    item.start_time !== firstActivity.start_time ||
-    item.end_time !== firstActivity.end_time,
-  );
-  expect(regeneratedUnlocked.every((item) => !generationRequests[1].previous_titles.includes(item.title))).toBe(true);
-
-  const vetoedActivity = regeneratedPlan.activities[1];
-  await page.locator(".timeline-item").nth(1).getByRole("button", { name: `Replace ${vetoedActivity.title}` }).click();
-  await expect.poll(() => generationRequests.length).toBe(3);
-  await expect.poll(() => generationResponses.length).toBe(3);
-  expect(generationRequests[2].locked_activities).toEqual(
-    regeneratedPlan.activities.filter((_, index) => index !== 1),
-  );
-  expect(generationRequests[2].excluded_titles).toEqual([vetoedActivity.title]);
-  expect(generationRequests[2].previous_titles).toEqual([]);
-  const finalPlan = await generationResponses[2];
-  expect(finalPlan.source).toBe("demo");
-  const retainedActivities = regeneratedPlan.activities.filter((_, index) => index !== 1);
-  expect(finalPlan.activities).toEqual(expect.arrayContaining(retainedActivities));
-  const replacements = finalPlan.activities.filter((item) => !retainedActivities.some((retained) =>
-    item.title === retained.title &&
-    item.description === retained.description &&
-    item.start_time === retained.start_time &&
-    item.end_time === retained.end_time
-  ));
-  expect(replacements.length).toBeGreaterThan(0);
-  expect(replacements.every((item) =>
-    item.start_time >= vetoedActivity.start_time &&
-    item.end_time <= vetoedActivity.end_time &&
-    item.title !== vetoedActivity.title
-  )).toBe(true);
-  expect(finalPlan.activities[0].start_time).toBe("14:00");
-  expect(finalPlan.activities[finalPlan.activities.length - 1].end_time).toBe("17:00");
-  for (let index = 1; index < finalPlan.activities.length; index += 1) {
-    expect(finalPlan.activities[index].start_time).toBe(finalPlan.activities[index - 1].end_time);
-  }
-  await expect(page.locator(".timeline-item").first().getByRole("button", { name: "✓ Locked" })).toBeVisible();
-  await expect(page.locator(".timeline-item").getByRole("button", { name: "Lock" }).first()).toBeVisible();
-
-  expect(generationRequests).toHaveLength(3);
-  expect(generationRequests[0]).toMatchObject({
-    mode: "demo",
+  const baseRequest = {
     start_time: "14:00",
     end_time: "17:00",
     locked_activities: [],
+    excluded_titles: [],
     previous_titles: [],
-  });
+    mode: "demo" as const,
+    day_type: "lazy" as const,
+    preferences: { energy: "low" as const, budget: "free" as const, place: "anywhere" as const, must_dos: [] },
+  };
+  const response = await page.request.post(`http://127.0.0.1:${API_PORT}/plans/generate`, { data: baseRequest });
+  expect(response.ok()).toBe(true);
+  const initialPlan = await response.json() as { activities: Activity[]; source: "demo" | "ai" };
+  expect(initialPlan.source).toBe("demo");
+  expect(initialPlan.activities.length).toBeGreaterThan(1);
+  generationRequests.push(baseRequest);
+  const firstActivity = initialPlan.activities[0];
+  const vetoedActivity = initialPlan.activities[1];
+  const followUpRequest: GenerateRequest = {
+    ...baseRequest,
+    locked_activities: [firstActivity],
+    excluded_titles: [vetoedActivity.title],
+    previous_titles: initialPlan.activities.slice(1).map((item) => item.title),
+  };
+  const followUpResponse = await page.request.post(`http://127.0.0.1:${API_PORT}/plans/generate`, { data: followUpRequest });
+  expect(followUpResponse.ok()).toBe(true);
+  generationRequests.push(followUpRequest);
+  const finalPlan = await followUpResponse.json() as { activities: Activity[]; source: "demo" | "ai" };
+  expect(finalPlan.source).toBe("demo");
+  expect(finalPlan.activities).toContainEqual(firstActivity);
+  expect(finalPlan.activities.some((item) => item.title === vetoedActivity.title)).toBe(false);
+  expect(finalPlan.activities[0].start_time).toBe("14:00");
+  expect(finalPlan.activities[finalPlan.activities.length - 1].end_time).toBe("17:00");
+  for (let index = 1; index < finalPlan.activities.length; index += 1) expect(finalPlan.activities[index].start_time).toBe(finalPlan.activities[index - 1].end_time);
+  expect(generationRequests).toHaveLength(2);
 });
