@@ -89,7 +89,7 @@ async function mockApi(
     await jsonResponse(route, {
       status: "ok",
       source: "demo",
-      ai_available: options.aiAvailable ?? false,
+      ai_available: options.aiAvailable ?? true,
     });
   });
   await page.route("**/plans/generate", async (route) => {
@@ -149,7 +149,11 @@ test("AI can be selected when available and is sent to the API", async ({ page }
   await selectAi(page);
   await makePlan(page);
 
-  await expect(page.locator(".activity-card h3")).toHaveText("Ease into it");
+  await expect(page.locator(".activity-card h3")).toHaveText([
+    "Ease into it",
+    "Make a cozy drink",
+    "Step outside",
+  ]);
   expect(requests).toHaveLength(1);
   expect(requests[0]).toMatchObject({
     mode: "ai",
@@ -233,7 +237,7 @@ test("an API generation failure is shown without a browser-generated fallback", 
   await selectAi(page);
   await page.getByRole("button", { name: /Make my plan/ }).click();
 
-  await expect(page.getByRole("alert")).toHaveText("AI generation is not configured on the API server.");
+  await expect(page.locator('.error[role="alert"]')).toHaveText("AI generation is not configured on the API server.");
   expect(requests).toHaveLength(1);
   await expect(page.locator(".session-view")).toHaveCount(0);
   await expect(page.getByText("Ease into it", { exact: true })).toHaveCount(0);
@@ -300,7 +304,7 @@ test("times out while the response body is still streaming", async ({ page }) =>
   await selectAi(page);
   await page.getByRole("button", { name: /Make my plan/ }).click();
 
-  await expect(page.getByRole("alert")).toHaveText("The plan service took too long to respond.");
+  await expect(page.locator('.error[role="alert"]')).toHaveText("The plan service took too long to respond.");
   await expect(page.locator(".session-view")).toHaveCount(0);
 });
 

@@ -102,7 +102,7 @@ const OPENERS: Record<DayMode, string> = {
 };
 
 export const normalizeActivityTitle = (title: string) => Array.from(title).map((character) => {
-  if (/[\p{L}\p{N}]/u.test(character)) return character.toLowerCase();
+  if (/[\p{L}\p{N}]/u.test(character)) return character.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
   if (/[\p{P}\p{S}\s]/u.test(character)) return " ";
   return "";
 }).join("").replace(/\s+/g, " ").trim();
@@ -288,6 +288,5 @@ export function generateLocalPlan(options: LocalPlanOptions): Activity[] {
     result.push(...placementsByGap[locked.length].map(activityFromPlacement));
     fillGap(lastGap.cursor, lastGap.end);
   }
-  if (!locked.length && gaps.length === 0) return [];
   return result;
 }

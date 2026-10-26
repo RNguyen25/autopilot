@@ -24,7 +24,7 @@ The API listens on port 8080 by default. Keep the key in the API process environ
 ## Try it
 
 1. Choose a mode and a same-day time block. Optionally add up to four must-dos with their durations and open **More preferences** for energy, budget, and location. Choose **Curated** or **AI ideas**, then **Make my plan**. **Pick for me** makes a curated 60-minute plan; saved feedback can guide its mode.
-2. Lock, edit, or swap activities. Regenerate to change only unlocked activities.
+2. Lock or edit activities; swap optional ideas. Must-dos stay required, and edits update their saved titles. Regenerate to change unlocked ideas while keeping required durations.
 3. Start the block. The current activity has a countdown you can pause or resume. Open **Focus view** for a calmer screen. Mark an activity done, skip it, or move it later.
 4. If time gets tight, open **Plans changed? Fit the rest** and choose 15, 30, or 60 minutes. Autopilot keeps completed activities and must-dos, then trims extra ideas as needed.
 5. Optionally enable browser reminders while the page is open. Finish and leave a short check-in.

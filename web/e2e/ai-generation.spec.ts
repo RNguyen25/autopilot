@@ -1,4 +1,6 @@
 import { expect, test, type Page, type Route } from "@playwright/test";
+import { generateLocalPlan, normalizeActivityTitle } from "../src/lib/local-planner";
+import { fitRemaining, type ReflowItem } from "../src/lib/adaptive-plan";
 
 const WEB_PORT = process.env.E2E_WEB_PORT ?? "3000";
 const CORS_HEADERS = {
@@ -74,7 +76,7 @@ async function mockApi(page: Page, options: {
   return requests;
 }
 
-async function prepareAiPlan(page: Page, dayType: DayType, label: string) {
+async function prepareAiPlan(page: Page, label: string) {
   await page.goto("/");
   await page.getByLabel("From").fill("14:00");
   await page.getByLabel("Until").fill("16:00");
@@ -83,13 +85,12 @@ async function prepareAiPlan(page: Page, dayType: DayType, label: string) {
   await expect(aiButton).toBeEnabled();
   await aiButton.click();
   await expect(aiButton).toHaveAttribute("aria-pressed", "true");
-  return dayType;
 }
 
 for (const mode of modes) {
   test(`sends ${mode.dayType} as the AI day type`, async ({ page }) => {
     const requests = await mockApi(page);
-    await prepareAiPlan(page, mode.dayType, mode.label);
+    await prepareAiPlan(page, mode.label);
     await page.getByRole("button", { name: /Make my plan/ }).click();
 
     await expect(page.locator(".session-mode strong")).toHaveText(mode.label);
@@ -113,13 +114,13 @@ for (const mode of modes) {
 
 test("sends preferences and editable durations for up to four must-dos", async ({ page }) => {
   const requests = await mockApi(page);
-  await prepareAiPlan(page, "focus", "Goal grind");
+  await prepareAiPlan(page, "Goal grind");
   await page.getByRole("button", { name: "+ Add a must-do" }).click();
   await expect(page.getByLabel("Duration for must-do 1 in minutes")).toHaveValue("15");
-  await page.getByLabel("Must-do 1").fill("Draft the proposal");
+  await page.getByLabel("Must-do 1", { exact: true }).fill("Draft the proposal");
   await page.getByLabel("Duration for must-do 1 in minutes").fill("45");
   await page.getByRole("button", { name: "+ Add a must-do" }).click();
-  await page.getByLabel("Must-do 2").fill("Call Sam");
+  await page.getByLabel("Must-do 2", { exact: true }).fill("Call Sam");
   await page.getByLabel("Duration for must-do 2 in minutes").fill("20");
   await page.locator(".personal-details summary").click();
   await page.getByRole("button", { name: "high", exact: true }).click();
@@ -144,10 +145,10 @@ test("shows an explicit AI error and never creates a curated fallback", async ({
   const requests = await mockApi(page, {
     generate: () => ({ status: 422, body: { error: "Must-dos and locked activities cannot fit." } }),
   });
-  await prepareAiPlan(page, "social", "Social");
+  await prepareAiPlan(page, "Social");
   await page.getByRole("button", { name: /Make my plan/ }).click();
 
-  await expect(page.getByRole("alert")).toHaveText("Must-dos and locked activities cannot fit.");
+  await expect(page.locator('.error[role="alert"]')).toHaveText("Must-dos and locked activities cannot fit.");
   expect(requests).toHaveLength(1);
   expect(requests[0]).toMatchObject({ mode: "ai", day_type: "social" });
   await expect(page.locator(".session-view")).toHaveCount(0);
@@ -162,7 +163,7 @@ test("curated mode honors the chosen must-do duration without AI availability", 
   await expect(page.getByRole("button", { name: /AI ideas/ })).toBeDisabled();
   await expect(page.getByRole("status")).toContainText("Curated plans work on this device.");
   await page.getByRole("button", { name: "+ Add a must-do" }).click();
-  await page.getByLabel("Must-do 1").fill("Draft the proposal");
+  await page.getByLabel("Must-do 1", { exact: true }).fill("Draft the proposal");
   await page.getByLabel("Duration for must-do 1 in minutes").fill("35");
   await page.getByRole("button", { name: /Make my plan/ }).click();
 
@@ -182,9 +183,203 @@ test("invalid must-do titles or durations block submission", async ({ page }) =>
   await page.getByRole("button", { name: "+ Add a must-do" }).click();
   await expect(submit).toBeDisabled();
   await expect(page.getByText(/title of 1–80 characters/)).toBeVisible();
-  await page.getByLabel("Must-do 1").fill("A task");
+  await page.getByLabel("Must-do 1", { exact: true }).fill("A task");
   await page.getByLabel("Duration for must-do 1 in minutes").fill("481");
   await expect(submit).toBeDisabled();
   await page.getByLabel("Duration for must-do 1 in minutes").fill("15");
   await expect(submit).toBeEnabled();
+});
+
+test("keeps the selected AI engine across day-type changes and reload", async ({ page }) => {
+  const requests = await mockApi(page);
+  await page.goto("/");
+  const aiButton = page.getByRole("button", { name: /AI ideas/ });
+  await expect(aiButton).toBeEnabled();
+  await aiButton.click();
+  await page.getByRole("button", { name: /Recovery Reset gently/ }).click();
+  await expect(aiButton).toHaveAttribute("aria-pressed", "true");
+  await expect.poll(() => page.evaluate(() => {
+    const saved = JSON.parse(localStorage.getItem("autopilot-product-v1") ?? "null");
+    return saved?.engine;
+  })).toBe("ai");
+
+  await page.reload();
+  const restoredAiButton = page.getByRole("button", { name: /AI ideas/ });
+  await expect(restoredAiButton).toHaveAttribute("aria-pressed", "true");
+  await page.getByRole("button", { name: /Active recovery Move lightly/ }).click();
+  await expect(restoredAiButton).toHaveAttribute("aria-pressed", "true");
+  await page.getByLabel("From").fill("14:00");
+  await page.getByLabel("Until").fill("16:00");
+  await page.getByRole("button", { name: /Make my plan/ }).click();
+
+  expect(requests).toHaveLength(1);
+  expect(requests[0]).toMatchObject({ mode: "ai", day_type: "active" });
+});
+
+test("curated placement backtracks around a lock and counts a matching must-do once", () => {
+  const locked = {
+    title: "Call—Sam",
+    description: "A booked call.",
+    start_time: "14:50",
+    end_time: "15:20",
+  };
+  const activities = generateLocalPlan({
+    mode: "lazy",
+    startTime: "14:00",
+    endTime: "16:00",
+    seed: 0,
+    lockedActivities: [locked],
+    mustDos: [
+      { title: "Draft proposal", duration_minutes: 40 },
+      { title: "Build slides", duration_minutes: 50 },
+      { title: "Call Sam", duration_minutes: 30 },
+    ],
+  });
+
+  expect(activities.map(({ title, start_time, end_time }) => ({ title, start_time, end_time }))).toEqual([
+    { title: "Build slides", start_time: "14:00", end_time: "14:50" },
+    { title: "Call—Sam", start_time: "14:50", end_time: "15:20" },
+    { title: "Draft proposal", start_time: "15:20", end_time: "16:00" },
+  ]);
+  expect(activities.filter((item) => normalizeActivityTitle(item.title) === normalizeActivityTitle("Call Sam"))).toHaveLength(1);
+  expect(activities[0].start_time).toBe("14:00");
+  expect(activities.at(-1)?.end_time).toBe("16:00");
+});
+
+test("renaming a required activity updates its preference and preserves one renamed lock on regeneration", async ({ page }) => {
+  const requests = await mockApi(page, {
+    generate: (request) => {
+      if (request.locked_activities.length > 0) {
+        const locked = request.locked_activities;
+        return {
+          body: {
+            activities: [
+              ...locked,
+              {
+                title: "Regenerated focus block",
+                description: "A fresh idea for the remaining time.",
+                start_time: locked.at(-1)?.end_time ?? request.start_time,
+                end_time: request.end_time,
+              },
+            ],
+            source: "ai",
+          },
+        };
+      }
+
+      const required = request.preferences.must_dos[0];
+      return {
+        body: {
+          activities: [
+            {
+              title: required?.title ?? "Unexpected missing must-do",
+              description: "The required activity from the request.",
+              start_time: request.start_time,
+              end_time: "14:30",
+            },
+            {
+              title: "Optional pause",
+              description: "A flexible activity.",
+              start_time: "14:30",
+              end_time: request.end_time,
+            },
+          ],
+          source: "ai",
+        },
+      };
+    },
+  });
+  await prepareAiPlan(page, "Goal grind");
+  await page.getByRole("button", { name: "+ Add a must-do" }).click();
+  await page.getByLabel("Must-do 1", { exact: true }).fill("Draft proposal");
+  await page.getByLabel("Duration for must-do 1 in minutes").fill("30");
+  await page.getByRole("button", { name: /Make my plan/ }).click();
+
+  const optionalRow = page.locator(".activity-row").filter({ has: page.getByRole("heading", { name: "Optional pause", exact: true }) });
+  await optionalRow.getByRole("button", { name: /Edit/ }).click();
+  await page.getByLabel("Activity", { exact: true }).fill("Draft proposal");
+  await page.getByRole("button", { name: /Save changes/ }).click();
+  await expect(page.getByRole("dialog").locator('.error[role="alert"]')).toHaveText("A must-do already uses that title.");
+  await page.getByRole("button", { name: "Cancel", exact: true }).click();
+  const requiredRow = page.locator(".activity-row").filter({ has: page.getByRole("heading", { name: "Draft proposal", exact: true }) });
+  await requiredRow.getByRole("button", { name: /Edit/ }).click();
+  await page.getByLabel("Activity", { exact: true }).fill("Prepare proposal");
+  await page.getByRole("dialog").getByRole("textbox", { name: "Details", exact: true }).fill("Prepare the proposal draft.");
+  await page.getByRole("button", { name: /Save changes/ }).click();
+
+  await expect.poll(() => page.evaluate(() => {
+    const saved = JSON.parse(localStorage.getItem("autopilot-product-v1") ?? "null");
+    return { mustDos: saved?.session?.mustDos, priorities: saved?.session?.priorities };
+  })).toEqual({
+    mustDos: [{ title: "Prepare proposal", duration_minutes: 30 }],
+    priorities: "Prepare proposal",
+  });
+  await page.getByRole("button", { name: "Regenerate unlocked" }).click();
+
+  await expect.poll(() => requests.length).toBe(2);
+  expect(requests[1].preferences.must_dos).toEqual([{ title: "Prepare proposal", duration_minutes: 30 }]);
+  expect(requests[1].preferences.must_dos.some((item) => item.title === "Draft proposal")).toBe(false);
+  expect(requests[1].locked_activities).toEqual([{
+    title: "Prepare proposal",
+    description: "Prepare the proposal draft.",
+    start_time: "14:00",
+    end_time: "14:30",
+  }]);
+  expect(requests[1].locked_activities.some((item) => item.title === "Draft proposal")).toBe(false);
+  await expect(page.locator(".activity-row").filter({ has: page.getByRole("heading", { name: "Prepare proposal", exact: true }) })).toHaveCount(1);
+  await expect(page.getByRole("heading", { name: "Draft proposal", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Regenerated focus block", exact: true })).toHaveCount(1);
+});
+
+test("fitRemaining preserves must-do and locked durations and rejects less than their combined time", () => {
+  const items: ReflowItem[] = [
+    { id: "required", title: "Draft proposal", description: "Required work.", start_time: "14:00", end_time: "14:35", locked: false, status: "pending" },
+    { id: "locked", title: "Booked call", description: "A fixed appointment.", start_time: "14:35", end_time: "15:05", locked: true, status: "pending" },
+    { id: "optional-one", title: "Optional one", description: "Flexible.", start_time: "15:05", end_time: "15:35", locked: false, status: "pending" },
+    { id: "optional-two", title: "Optional two", description: "Flexible.", start_time: "15:35", end_time: "16:00", locked: false, status: "pending" },
+  ];
+
+  const result = fitRemaining(items, "14:00", 80, ["Draft proposal"]);
+  expect(result.items.map(({ id, start_time, end_time }) => ({ id, start_time, end_time }))).toEqual([
+    { id: "required", start_time: "14:00", end_time: "14:35" },
+    { id: "locked", start_time: "14:35", end_time: "15:05" },
+    { id: "optional-one", start_time: "15:05", end_time: "15:20" },
+  ]);
+  expect(result.dropped).toEqual(["Optional two"]);
+  expect(result.end).toBe("15:20");
+  expect(() => fitRemaining(items, "14:00", 64, ["Draft proposal"])).toThrow(/too short for your must-dos/i);
+  const onlyFixed = fitRemaining(items.slice(0, 2), "14:00", 80, ["Draft proposal"]);
+  expect(onlyFixed.end).toBe("15:05");
+  expect(onlyFixed.items.map((item) => item.end_time)).toEqual(["14:35", "15:05"]);
+});
+
+test("required activities cannot be swapped out of a plan", async ({ page }) => {
+  await mockApi(page, {
+    generate: (request) => {
+      const required = request.preferences.must_dos[0];
+      return {
+        body: {
+          activities: [
+            { title: required?.title ?? "Missing required activity", description: "Required.", start_time: "14:00", end_time: "14:30" },
+            { title: "Optional pause", description: "Flexible.", start_time: "14:30", end_time: "16:00" },
+          ],
+          source: "ai",
+        },
+      };
+    },
+  });
+  await prepareAiPlan(page, "Goal grind");
+  await page.getByRole("button", { name: "+ Add a must-do" }).click();
+  await page.getByLabel("Must-do 1", { exact: true }).fill("Draft proposal");
+  await page.getByLabel("Duration for must-do 1 in minutes").fill("30");
+  await page.getByRole("button", { name: /Make my plan/ }).click();
+
+  const requiredRow = page.locator(".activity-row").filter({ has: page.getByRole("heading", { name: "Draft proposal", exact: true }) });
+  const optionalRow = page.locator(".activity-row").filter({ has: page.getByRole("heading", { name: "Optional pause", exact: true }) });
+  await expect(requiredRow.getByRole("button", { name: /Swap/ })).toBeDisabled();
+  await expect(optionalRow.getByRole("button", { name: /Swap/ })).toBeEnabled();
+});
+
+test("normalizes dotted capital I the same as plain capital I", () => {
+  expect(normalizeActivityTitle("İ")).toBe(normalizeActivityTitle("I"));
 });

@@ -62,6 +62,7 @@ export default function Home() {
   const [working, setWorking] = useState(false);
   const [error, setError] = useState("");
   const [editing, setEditing] = useState<Editor | null>(null);
+  const [editError, setEditError] = useState("");
   const [fit, setFit] = useState(0);
   const [energyRating, setEnergyRating] = useState(0);
   const [reuse, setReuse] = useState<boolean | null>(null);
@@ -147,6 +148,7 @@ export default function Home() {
   const mustDosFit = mustDos.reduce((sum, item) => sum + (Number.isInteger(item.duration_minutes) ? item.duration_minutes : 0), 0) <= minutes;
   const canCreatePlan = valid && mustDosValid && mustDosFit;
   const chosen = modeInfo(mode);
+  const requiredSessionTitles = new Set(session ? restoreMustDos(session.mustDos, session.priorities).map((item) => normalizedTitle(item.title)) : []);
   const completed = session?.items.filter((item) => item.status === "done").length ?? 0;
   const handled = session?.items.filter((item) => item.status !== "pending").length ?? 0;
   const progress = session?.items.length ? Math.round(handled / session.items.length * 100) : 0;
@@ -263,7 +265,7 @@ export default function Home() {
     if (updated.phase === "complete") setHistory((current) => [updated, ...current.filter((entry) => entry.id !== updated.id)].slice(0, 20));
   }
   function swap(item: Item) {
-    if (!session || item.locked) return;
+    if (!session || item.locked || requiredSessionTitles.has(normalizedTitle(item.title))) return;
     void buildPlan(session.items.filter((candidate) => candidate.id !== item.id), [item.title], [], session);
   }
   function regenerate() {
@@ -272,8 +274,31 @@ export default function Home() {
   }
   function saveEdit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!editing?.title.trim() || !editing.description.trim()) return;
-    updateItem(editing.id, (item) => ({ ...item, title: editing.title.trim(), description: editing.description.trim(), locked: true }), Date.now());
+    if (!editing || !session) return;
+    if (!isValidMustDoTitle(editing.title) || !editing.description.trim()) {
+      setEditError("Enter a valid activity title and description.");
+      return;
+    }
+    const original = session.items.find((item) => item.id === editing.id);
+    if (!original) return;
+    const title = editing.title.trim();
+    const existingRequired = restoreMustDos(session.mustDos, session.priorities);
+    if (!existingRequired.some((item) => normalizedTitle(item.title) === normalizedTitle(original.title)) &&
+      existingRequired.some((item) => normalizedTitle(item.title) === normalizedTitle(title))) {
+      setEditError("A must-do already uses that title.");
+      return;
+    }
+    const required = existingRequired.map((item) =>
+      normalizedTitle(item.title) === normalizedTitle(original.title) ? { ...item, title } : item);
+    if (new Set(required.map((item) => normalizedTitle(item.title))).size !== required.length) {
+      setEditError("A must-do already uses that title.");
+      return;
+    }
+    setSession({ ...session, items: session.items.map((item) => item.id === editing.id
+      ? { ...item, title, description: editing.description.trim(), locked: true } : item),
+      mustDos: required, priorities: required.map((item) => item.title).join("\n"), updatedAt: Date.now() });
+    setMustDos(required);
+    setEditError("");
     setEditing(null);
   }
   function saveFeedback(event: FormEvent<HTMLFormElement>) {
@@ -337,7 +362,7 @@ export default function Home() {
   function shortenRest(minutesLeft: number, timestamp: number) {
     if (!session || session.phase !== "running") return;
     try {
-      const adjusted = fitRemaining(session.items, session.start, minutesLeft, parsePriorities(session.priorities));
+      const adjusted = fitRemaining(session.items, session.start, minutesLeft, restoreMustDos(session.mustDos, session.priorities).map((item) => item.title));
       setPreviousRescue({ ...session, timerElapsedMs: elapsedMs, timerStartedAt: session.timerStartedAt ? timestamp : undefined });
       setSession({
         ...session, items: adjusted.items, end: adjusted.end, activeItemId: adjusted.firstPendingId,
@@ -345,7 +370,9 @@ export default function Home() {
       });
       setEnd(adjusted.end);
       setNow(timestamp);
-      setRescueMessage(adjusted.dropped.length ? `The rest now fits in ${formatDuration(minutesLeft)}. Trimmed ${adjusted.dropped.length} extra ${adjusted.dropped.length === 1 ? "idea" : "ideas"}; your must-dos stayed.` : `The rest now fits in ${formatDuration(minutesLeft)}.`);
+      const actualMinutes = adjusted.items.filter((item) => item.status === "pending")
+        .reduce((sum, item) => sum + timeToMinutes(item.end_time) - timeToMinutes(item.start_time), 0);
+      setRescueMessage(actualMinutes < minutesLeft ? `Your remaining activities take ${formatDuration(actualMinutes)}.` : adjusted.dropped.length ? `The rest now fits in ${formatDuration(minutesLeft)}. Trimmed ${adjusted.dropped.length} extra ${adjusted.dropped.length === 1 ? "idea" : "ideas"}; your must-dos stayed.` : `The rest now fits in ${formatDuration(minutesLeft)}.`);
     } catch (cause) {
       setRescueMessage(cause instanceof Error ? cause.message : "Could not adjust this plan.");
     }
@@ -456,14 +483,14 @@ export default function Home() {
             <div className="timeline">{session.items.map((item, index) => <article className={"activity-row" + (item.status === "pending" ? "" : " is-" + item.status)} key={item.id}>
               <div className="activity-time"><time dateTime={item.start_time}>{formatTime(item.start_time)}</time><i /></div>
               <div className="activity-card"><div className="activity-meta"><span className={"activity-number tone-" + modeInfo(session.mode).tone}>{String(index + 1).padStart(2, "0")}</span><span>{formatDuration(timeToMinutes(item.end_time) - timeToMinutes(item.start_time))}</span></div><h3>{item.title}</h3><p>{item.description}</p>
-                {session.phase === "review" ? <div className="activity-actions"><button type="button" onClick={() => updateItem(item.id, (current) => ({ ...current, locked: !current.locked }), Date.now())}>{item.locked ? "▣ Locked" : "◇ Lock"}</button><button type="button" onClick={() => setEditing({ id: item.id, title: item.title, description: item.description })}>✎ Edit</button><button type="button" disabled={item.locked || working} onClick={() => swap(item)}>↻ Swap</button></div> : <div className="activity-actions"><button type="button" className={item.status === "done" ? "selected-action" : ""} onClick={() => updateItem(item.id, (current) => ({ ...current, status: current.status === "done" ? "pending" : "done" }), Date.now())}>✓ {item.status === "done" ? "Done" : "Mark done"}</button><button type="button" className={item.status === "skipped" ? "selected-action" : ""} onClick={() => updateItem(item.id, (current) => ({ ...current, status: current.status === "skipped" ? "pending" : "skipped" }), Date.now())}>{item.status === "skipped" ? "Skipped" : "Skip"}</button>{session.phase === "running" && active?.id === item.id && session.items.filter((candidate) => candidate.status === "pending").length > 1 && <button type="button" onClick={() => moveLater(item.id)}>↪ Move later</button>}</div>}
+                {session.phase === "review" ? <div className="activity-actions"><button type="button" onClick={() => updateItem(item.id, (current) => ({ ...current, locked: !current.locked }), Date.now())}>{item.locked ? "▣ Locked" : "◇ Lock"}</button><button type="button" onClick={() => { setEditError(""); setEditing({ id: item.id, title: item.title, description: item.description }); }}>✎ Edit</button><button type="button" disabled={item.locked || working || requiredSessionTitles.has(normalizedTitle(item.title))} title={requiredSessionTitles.has(normalizedTitle(item.title)) ? "Must-dos stay in the plan; edit them instead." : undefined} onClick={() => swap(item)}>↻ Swap</button></div> : <div className="activity-actions"><button type="button" className={item.status === "done" ? "selected-action" : ""} onClick={() => updateItem(item.id, (current) => ({ ...current, status: current.status === "done" ? "pending" : "done" }), Date.now())}>✓ {item.status === "done" ? "Done" : "Mark done"}</button><button type="button" className={item.status === "skipped" ? "selected-action" : ""} onClick={() => updateItem(item.id, (current) => ({ ...current, status: current.status === "skipped" ? "pending" : "skipped" }), Date.now())}>{item.status === "skipped" ? "Skipped" : "Skip"}</button>{session.phase === "running" && active?.id === item.id && session.items.filter((candidate) => candidate.status === "pending").length > 1 && <button type="button" onClick={() => moveLater(item.id)}>↪ Move later</button>}</div>}
               </div>
             </article>)}<div className="timeline-end"><time dateTime={session.end}>{formatTime(session.end)}</time><span>End of your block</span></div></div>
             {error && <p className="error" role="alert">{error}</p>}
           </section>
           <aside className="summary-side"><div className="summary-card"><small>AT A GLANCE</small><div className="progress-display"><div className="progress-ring" style={{ background: "conic-gradient(#695dce " + progress + "%, #ebe9f2 0)" }}><span>{progress}%</span></div><div><strong>{session.phase === "review" ? "Ready when you are" : session.phase === "complete" ? "Nicely done" : "Keep going"}</strong><p>{session.phase === "review" ? "A little structure goes a long way." : completed + " of " + session.items.length + " activities done"}</p></div></div><div className="summary-stats"><div><strong>{session.items.length}</strong><span>Activities</span></div><div><strong>{formatDuration(timeToMinutes(session.end) - timeToMinutes(session.start))}</strong><span>Free time</span></div></div>
             {session.phase === "review" && <><button className="button dark full" type="button" onClick={startBlock}>Start this block <span>→</span></button><button className="button light full" type="button" onClick={regenerate} disabled={working}>↻ &nbsp;{working ? "Making a new plan…" : "Regenerate unlocked"}</button><p className="summary-hint">Locked activities stay where they are.</p></>}
-            {session.phase === "running" && <><div className="now-card"><small>RIGHT NOW</small>{active ? <><strong>{active.title}</strong><div className="now-time" aria-live="off">{remainingLabel}</div><p>{remainingMs === 0 ? "Time is up. Mark it done or move it later." : session.timerStartedAt ? "One thing at a time." : "Paused. Resume when you’re ready."}</p><button className="button light full" type="button" onClick={toggleTimer}>{session.timerStartedAt ? "Pause timer" : "Resume timer"}</button><button className="focus-launch" type="button" onClick={() => setFocusOpen(true)}>Open focus view →</button></> : <><strong>All activities handled</strong><p>Ready to finish your block?</p></>}</div><details className="rescue-details"><summary>Plans changed? Fit the rest <span>⌄</span></summary><p>How much time should the unfinished activities take?</p><div className="rescue-choices">{[15, 30, 60].map((value) => <button type="button" key={value} onClick={() => shortenRest(value, Date.now())}>{value} min</button>)}</div><small>Completed steps and your must-dos stay in the plan.</small>{rescueMessage && <p className="rescue-message" role="status">{rescueMessage}</p>}{previousRescue && <button className="rescue-undo" type="button" onClick={undoShortenRest}>Undo change</button>}</details><button className="button dark full" type="button" onClick={finishBlock}>Finish this block <span>→</span></button><button className="button light full" type="button" onClick={session.reminders ? () => setSession({ ...session, reminders: false, updatedAt: Date.now() }) : enableReminders}>{session.reminders ? "Reminders on · turn off" : "Enable reminders"}</button><p className="summary-hint">Reminders work while this page is open.</p></>}
+            {session.phase === "running" && <><div className="now-card"><small>RIGHT NOW</small>{active ? <><strong>{active.title}</strong><div className="now-time" aria-live="off">{remainingLabel}</div><p>{remainingMs === 0 ? "Time is up. Mark it done or move it later." : session.timerStartedAt ? "One thing at a time." : "Paused. Resume when you’re ready."}</p><button className="button light full" type="button" onClick={toggleTimer}>{session.timerStartedAt ? "Pause timer" : "Resume timer"}</button><button className="focus-launch" type="button" onClick={() => setFocusOpen(true)}>Open focus view →</button></> : <><strong>All activities handled</strong><p>Ready to finish your block?</p></>}</div><details className="rescue-details"><summary>Plans changed? Fit the rest <span>⌄</span></summary><p>How much time do you have left?</p><div className="rescue-choices">{[15, 30, 60].map((value) => <button type="button" key={value} onClick={() => shortenRest(value, Date.now())}>{value} min</button>)}</div><small>Completed steps and your must-dos stay in the plan.</small>{rescueMessage && <p className="rescue-message" role="status">{rescueMessage}</p>}{previousRescue && <button className="rescue-undo" type="button" onClick={undoShortenRest}>Undo change</button>}</details><button className="button dark full" type="button" onClick={finishBlock}>Finish this block <span>→</span></button><button className="button light full" type="button" onClick={session.reminders ? () => setSession({ ...session, reminders: false, updatedAt: Date.now() }) : enableReminders}>{session.reminders ? "Reminders on · turn off" : "Enable reminders"}</button><p className="summary-hint">Reminders work while this page is open.</p></>}
             {session.phase === "complete" && <button className="button dark full" type="button" onClick={newPlan}>Plan another block <span>→</span></button>}
             <button className="share-button" type="button" onClick={sharePlan}>↗ Share this plan</button><button className="reset-shortcut" type="button" onClick={() => openReset(Date.now())}>✳ &nbsp; Take a short reset</button>{reminderMessage && <p className="summary-hint" role="status">{reminderMessage}</p>}
           </div>
@@ -474,7 +501,7 @@ export default function Home() {
       </div>}
     </main>
     <footer><strong>autopilot<span>.</span></strong><span>Less deciding. More living.</span><span>Made for the in-between moments.</span></footer>
-    {editing && <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setEditing(null); }}><form className="edit-modal" role="dialog" aria-modal="true" aria-labelledby="edit-title" onSubmit={saveEdit}><div className="modal-head"><div><small>MAKE IT YOURS</small><h2 id="edit-title">Edit activity</h2></div><button type="button" aria-label="Close editor" onClick={() => setEditing(null)}>×</button></div><label><span>Activity</span><input autoFocus maxLength={80} required value={editing.title} onChange={(event) => setEditing({ ...editing, title: event.target.value })} /></label><label><span>Details</span><textarea rows={3} maxLength={180} required value={editing.description} onChange={(event) => setEditing({ ...editing, description: event.target.value })} /></label><p>Your edited activity will stay locked in this plan.</p><div className="modal-actions"><button className="button light" type="button" onClick={() => setEditing(null)}>Cancel</button><button className="button dark" type="submit">Save changes ✓</button></div></form></div>}
+    {editing && <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setEditing(null); }}><form className="edit-modal" role="dialog" aria-modal="true" aria-labelledby="edit-title" onSubmit={saveEdit}><div className="modal-head"><div><small>MAKE IT YOURS</small><h2 id="edit-title">Edit activity</h2></div><button type="button" aria-label="Close editor" onClick={() => setEditing(null)}>×</button></div><label><span>Activity</span><input autoFocus maxLength={80} required value={editing.title} onChange={(event) => setEditing({ ...editing, title: event.target.value })} /></label><label><span>Details</span><textarea rows={3} maxLength={180} required value={editing.description} onChange={(event) => setEditing({ ...editing, description: event.target.value })} /></label><p>Your edited activity will stay locked in this plan.</p>{editError && <p className="error" role="alert">{editError}</p>}<div className="modal-actions"><button className="button light" type="button" onClick={() => setEditing(null)}>Cancel</button><button className="button dark" type="submit">Save changes ✓</button></div></form></div>}
     {focusOpen && session?.phase === "running" && <div className="focus-overlay" ref={focusOverlayRef} role="dialog" aria-modal="true" aria-labelledby="focus-title"><button className="focus-close" type="button" autoFocus aria-label="Close focus view" onClick={() => setFocusOpen(false)}>×</button><div className="focus-content"><div className="focus-mark">✳</div><p className="eyebrow">ONE THING AT A TIME</p>{active ? <><h2 id="focus-title">{active.title}</h2><p className="focus-description">{active.description}</p><div className="focus-clock" aria-live="off">{remainingLabel}</div><p className="focus-status">{remainingMs === 0 ? "Ready for the next step?" : session.timerStartedAt ? "You can pause whenever you need." : "Take your time. The timer is paused."}</p><div className="focus-actions"><button className="button dark" type="button" onClick={() => updateItem(active.id, (item) => ({ ...item, status: "done" }), Date.now())}>Done, next →</button><button className="button light" type="button" onClick={toggleTimer}>{session.timerStartedAt ? "Pause" : "Resume"}</button></div><div className="focus-secondary">{session.items.filter((item) => item.status === "pending").length > 1 && <button type="button" onClick={() => moveLater(active.id)}>Move later</button>}<button type="button" onClick={() => updateItem(active.id, (item) => ({ ...item, status: "skipped" }), Date.now())}>Skip this</button></div></> : <><h2 id="focus-title">You made it through.</h2><p className="focus-description">Every step counts, even the ones you changed.</p><button className="button dark" type="button" onClick={finishBlock}>Finish this block →</button></>}<span className="focus-progress">{handled} of {session.items.length} activities handled</span></div></div>}
   </div>;
 }
