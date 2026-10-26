@@ -35,6 +35,8 @@ The current plan and up to 20 earlier blocks are saved in this browser's local s
 
 ## Configuration
 
+The Supabase development database is ready for the profile/auth work. See [supabase/README.md](supabase/README.md) for configuration, migrations, and ownership checks. The app's account integration is still pending.
+
 - `OPENAI_API_KEY`: enables AI; server only.
 - `OPENAI_MODEL`: OpenAI model; defaults to `gpt-4o-mini`.
 - `PORT`: API port; defaults to `8080`.
