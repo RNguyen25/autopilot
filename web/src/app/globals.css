@@ -307,3 +307,22 @@ footer strong{color:var(--ink);font-size:16px;letter-spacing:-.04em}footer stron
 @media(max-width:600px){.wellbeing-view{padding:40px 0 65px}.wellbeing-intro h1{margin:20px 0 14px;font-size:48px}.wellbeing-intro>p:last-child{font-size:14px}.wellbeing-grid{gap:9px;margin-top:29px}.wellbeing-card{min-height:177px;padding:14px;border-radius:17px}.wellbeing-symbol{width:39px;height:39px;border-radius:12px;font-size:23px}.wellbeing-card-arrow{right:14px;top:14px;font-size:14px}.wellbeing-card strong{margin-top:24px;font-size:14px}.wellbeing-card small{font-size:10px}.wellbeing-length{padding-top:14px;font-size:9px}.guide-prep-body{margin-top:17px;padding:27px 23px;border-radius:22px}.guide-prep h1{font-size:43px}.guide-active{min-height:610px;padding:23px 18px 35px;border-radius:22px}.guide-active-main{margin-top:72px}.guide-active-main h1{font-size:40px}.guide-step{font-size:14px}.breathing-orb{width:86px;height:86px;font-size:45px}.guide-timer{font-size:70px}}
 @media(max-width:430px){.site-header{gap:5px}.brand{gap:6px;font-size:16px}.site-header nav{gap:2px;padding:3px}.site-header nav button{padding:8px 8px;font-size:10px}.nav-count{min-width:15px;height:15px;margin-left:3px;font-size:9px}}
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*,*:before,*:after{animation-duration:.01ms!important;transition-duration:.01ms!important}}
+
+.account-shell { max-width:1440px;margin:auto;padding:14px 5%;background:#f5f3fb; }
+.account-toggle { border:0;background:transparent;color:#51469a;font-weight:600;cursor:pointer; }
+.account-panel { padding:24px 0;max-width:620px; }
+.account-panel h2 { margin:0 0 12px; }
+.account-panel form { display:grid;gap:14px; }
+.account-panel label { display:grid;gap:6px; }
+.account-panel input { background:white;border:1px solid #d6d0e4;border-radius:8px;padding:12px;color:#262332; }
+.learning-panel { margin:0 0 24px;padding:18px 24px;background:#f5f3fb;border:1px solid #e0dcec;border-radius:16px; }
+.learning-panel summary { cursor:pointer;font-weight:600; }
+.learning-panel p { margin:12px 0;font-size:14px; }
+.learning-panel button { margin:8px 10px 0 0; }
+.sync-banner { padding:12px 20px;margin-bottom:12px;background:#f1edf8;border-radius:10px;font-size:14px; }
+.sync-banner button { margin-left:16px;padding:5px 8px;border:1px solid #a49abd;border-radius:5px;cursor:pointer; }
+.must-do-duration { display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:13px;margin:8px 0; }
+.must-do-duration input { width:76px;border:1px solid #d6d0e4;border-radius:7px;padding:8px; }
+.completion-list { border:0;padding:0;margin:18px 0; }
+.completion-list legend { font-weight:600;font-size:13px;margin-bottom:10px; }
+.completion-list label { display:flex;align-items:center;gap:8px;font-size:13px;margin:8px 0; }

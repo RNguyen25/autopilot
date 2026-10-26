@@ -1,3 +1,6 @@
+import type { DayMode } from "./local-planner";
+import type { Preferences } from "./product-types";
+
 export type Activity = {
   title: string;
   description: string;
@@ -43,6 +46,9 @@ type GeneratePlanOptions = {
   excludedTitles: string[];
   previousTitles?: string[];
   mode: PlanMode;
+  dayType?: DayMode;
+  preferences?: Omit<Preferences, "day_type">;
+  personalization?: { favorite_titles: string[]; avoided_titles: string[] };
 };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -181,6 +187,9 @@ export async function generatePlan(options: GeneratePlanOptions, signal?: AbortS
         excluded_titles: excludedTitles,
         previous_titles: previousTitles,
         mode,
+        day_type: options.dayType ?? "lazy",
+        preferences: options.preferences,
+        personalization: options.personalization,
       }),
     },
     PLAN_TIMEOUT_MS,
@@ -209,5 +218,10 @@ export async function generatePlan(options: GeneratePlanOptions, signal?: AbortS
     }
   }
 
+  for (const mustDo of options.preferences?.must_dos ?? []) {
+    if (!activities.some(activity => activity.title.trim().toLowerCase() === mustDo.title.trim().toLowerCase() && minutes(activity.end_time)-minutes(activity.start_time) === mustDo.duration_minutes)) {
+      throw new PlanApiError("The plan service did not preserve a must-do and its duration. Try again.", "response", response.status);
+    }
+  }
   return { activities, source: body.source };
 }

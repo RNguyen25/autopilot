@@ -1,7 +1,7 @@
 import { defineConfig, devices } from "@playwright/test";
 import path from "node:path";
 
-const webUrl = "http://127.0.0.1:3000";
+const webUrl = "http://127.0.0.1:3003";
 const apiUrl = "http://127.0.0.1:8080";
 const apiDirectory = path.resolve(process.cwd(), "../api");
 const apiServer = {
@@ -19,9 +19,9 @@ const apiServer = {
 
 // Run `npm run build` before `npm run test:e2e`; this suite starts the production server.
 const webServers = [
-  apiServer,
+  ...(process.env.E2E_REAL_API ? [apiServer] : []),
   {
-    command: "npm run start -- --hostname 127.0.0.1",
+    command: "npm run start -- --hostname 127.0.0.1 --port 3003",
     cwd: process.cwd(),
     url: webUrl,
     timeout: 120_000,

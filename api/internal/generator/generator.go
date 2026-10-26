@@ -6,6 +6,14 @@ import (
 	"math/rand"
 	"strings"
 	"unicode"
+	"unicode/utf8"
+)
+
+// Output bounds match saved-session activity limits so every generated plan
+// item can be locked or persisted without truncation.
+const (
+	MaxTitleCharacters       = 120
+	MaxDescriptionCharacters = 2000
 )
 
 // ErrNoActivities indicates that no catalog entries remain after exclusions.
@@ -18,7 +26,7 @@ type Activity struct {
 	DurationMinutes int    `json:"duration_minutes"`
 }
 
-// Generator drafts a Lazy plan for a free block. Implementations return ordered
+// Generator drafts a plan for a free block. Implementations return ordered
 // activities whose positive durations sum exactly to minutes, skipping excluded
 // titles.
 type Generator interface {
@@ -35,6 +43,10 @@ func (Local) Generate(ctx context.Context, minutes int, excluded []string) ([]Ac
 }
 
 func generateLocal(ctx context.Context, minutes int, excluded []string, shuffle func([]Activity)) ([]Activity, error) {
+	return generateFromPool(ctx, minutes, excluded, catalog, shuffle)
+}
+
+func generateFromPool(ctx context.Context, minutes int, excluded []string, catalog []Activity, shuffle func([]Activity)) ([]Activity, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -102,6 +114,9 @@ func GenerateFresh(ctx context.Context, g Generator, minutes int, excluded, prev
 }
 
 func isLocal(g Generator) bool {
+	if configured, ok := g.(configured); ok {
+		return isLocal(configured.Generator)
+	}
 	switch g.(type) {
 	case Local, *Local:
 		return true
@@ -146,6 +161,12 @@ func Validate(activities []Activity, minutes int) error {
 	for _, item := range activities {
 		if strings.TrimSpace(item.Title) == "" || strings.TrimSpace(item.Description) == "" || item.DurationMinutes <= 0 {
 			return errors.New("generator returned an incomplete activity")
+		}
+		if utf8.RuneCountInString(item.Title) > MaxTitleCharacters {
+			return errors.New("generator returned an activity title longer than 120 characters")
+		}
+		if utf8.RuneCountInString(item.Description) > MaxDescriptionCharacters {
+			return errors.New("generator returned an activity description longer than 2000 characters")
 		}
 		if item.DurationMinutes > minutes-total {
 			return errors.New("generator did not fill the time block exactly")

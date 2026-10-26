@@ -1,3 +1,4 @@
+import type { MustDo } from "./product-types";
 import type { Activity } from "./plans";
 
 export type DayMode = "lazy" | "focus" | "recovery" | "social" | "errands" | "active";
@@ -123,7 +124,7 @@ export function formatDuration(minutes: number): string {
 }
 
 export function parsePriorities(input: string): string[] {
-  return [...new Set(input.split(/[\n,]+/).map((item) => item.trim()).filter(Boolean))].slice(0, 4);
+  return [...new Set(input.split(/[\n,]+/).map((item) => item.trim()).filter(Boolean))];
 }
 
 export type LocalPlanOptions = {
@@ -136,90 +137,70 @@ export type LocalPlanOptions = {
   previousTitles?: string[];
   priorities?: string[];
   favoriteTitles?: string[];
+  avoidedTitles?: string[];
+  mustDos?: MustDo[];
   budget?: Budget;
   energy?: Energy;
   place?: Place;
 };
 
 export function generateLocalPlan(options: LocalPlanOptions): Activity[] {
-  const start = timeToMinutes(options.startTime);
-  const end = timeToMinutes(options.endTime);
-  if (!Number.isFinite(start) || !Number.isFinite(end) || end - start < 30 || end - start > 480) {
-    throw new Error("Choose a same-day block between 30 minutes and 8 hours.");
+  const start = timeToMinutes(options.startTime), end = timeToMinutes(options.endTime);
+  if (!Number.isFinite(start) || !Number.isFinite(end) || end-start < 30 || end-start > 480) throw new Error("Choose a same-day block between 30 minutes and 8 hours.");
+  const locked = (options.lockedActivities ?? []).map(({title,description,start_time,end_time}) => ({title,description,start_time,end_time})).sort((a,b) => timeToMinutes(a.start_time)-timeToMinutes(b.start_time));
+  const gaps: {start:number;end:number;must:MustDo[]}[] = [];
+  let cursor = start;
+  for (const item of locked) {
+    const from = timeToMinutes(item.start_time), to = timeToMinutes(item.end_time);
+    if (!Number.isFinite(from) || !Number.isFinite(to) || from < cursor || to <= from || to > end) throw new Error("Locked activities overlap or fall outside this block.");
+    if (from > cursor) gaps.push({start:cursor,end:from,must:[]});
+    cursor = to;
   }
-
-  const locked = [...(options.lockedActivities ?? [])].sort((a, b) => timeToMinutes(a.start_time) - timeToMinutes(b.start_time));
-  const excluded = new Set((options.excludedTitles ?? []).map(key));
+  if (cursor < end) gaps.push({start:cursor,end,must:[]});
+  const mustDos = options.mustDos ?? (options.priorities ?? []).map(title => ({title,duration_minutes:15}));
+  if (mustDos.length > 4 || mustDos.some(item => !item.title.trim() || item.title.length > 120 || !Number.isInteger(item.duration_minutes) || item.duration_minutes < 1 || item.duration_minutes > 480)) throw new Error("Add up to four must-dos, each with a title and 1–480 minutes.");
+  const hardExcluded = new Set((options.excludedTitles ?? []).map(key));
+  if (new Set(mustDos.map(task => key(task.title))).size !== mustDos.length) throw new Error("Use each must-do title only once, including differences in capitalization or spacing.");
+  const pending: MustDo[] = [];
+  for (const task of mustDos) {
+    if (hardExcluded.has(key(task.title))) throw new Error(`“${task.title}” is excluded from this plan. Start a new plan or change that must-do.`);
+    const fixed = locked.find(item => key(item.title) === key(task.title));
+    if (fixed) { if (timeToMinutes(fixed.end_time)-timeToMinutes(fixed.start_time) !== task.duration_minutes) throw new Error(`The locked duration for “${task.title}” differs from its must-do duration. Unlock it or adjust the duration.`); }
+    else pending.push(task);
+  }
+  // Backtrack across gaps so a greedy small-task placement cannot strand a larger task.
+  function place(index:number): boolean {
+    if (index === pending.length) return true;
+    for (const gap of gaps) {
+      if (gap.end-gap.start-gap.must.reduce((sum,item) => sum+item.duration_minutes,0) < pending[index].duration_minutes) continue;
+      gap.must.push(pending[index]); if (place(index+1)) return true; gap.must.pop();
+    }
+    return false;
+  }
+  if (!place(0)) throw new Error("Your must-dos do not fit in the time available around locked activities. Add time, reduce a duration, or unlock an activity.");
+  const excluded = new Set([...(options.excludedTitles ?? []),...(options.avoidedTitles ?? [])].map(key));
   const previous = new Set((options.previousTitles ?? []).map(key));
   const favorites = new Set((options.favoriteTitles ?? []).map(key));
-  const priorities = (options.priorities ?? []).filter((title) => !excluded.has(key(title)) && !locked.some((item) => key(item.title) === key(title))).slice(0, 4);
-
-  const ideas = CATALOG[options.mode].filter((idea) =>
-    !excluded.has(key(idea.title)) &&
-    (options.budget !== "free" || !idea.cost) &&
-    (options.energy !== "low" || !idea.energy) &&
-    (!idea.place || !options.place || options.place === "anywhere" || idea.place === options.place)
-  );
-  if (ideas.length === 0 && priorities.length === 0) throw new Error("No ideas remain in this mode. Try another mode or start a new plan.");
-
-  const result: Activity[] = [];
-  const used = new Set(locked.map((item) => key(item.title)));
-  let cursor = start;
-  let ideaOffset = Math.abs(options.seed) % Math.max(ideas.length, 1);
-
-  function fillGap(gapEnd: number) {
-    const length = gapEnd - cursor;
-    if (length <= 0) return;
-    const maxCount = Math.max(1, Math.floor(length / 15));
-    const count = Math.min(8, maxCount, Math.max(priorities.length, Math.round(length / 42), 1));
-    const selected: Idea[] = [];
-    while (priorities.length && selected.length < count) {
-      const title = priorities.shift()!;
-      selected.push({ title, description: options.mode === "focus" ? "Give this a clear, focused step." : options.mode === "errands" ? "Take care of this stop while you're already in motion." : "Make a little room for what matters to you." });
-      used.add(key(title));
+  const used = new Set([...locked.map(item => key(item.title)),...mustDos.map(item => key(item.title))]);
+  const ideas = CATALOG[options.mode].filter(idea => !excluded.has(key(idea.title)) && (options.budget !== "free" || !idea.cost) && (options.energy !== "low" || !idea.energy) && (!idea.place || !options.place || options.place === "anywhere" || idea.place === options.place));
+  const offset = Math.abs(options.seed)%Math.max(ideas.length,1);
+  const ordered = [...ideas.slice(offset),...ideas.slice(0,offset)];
+  ordered.sort((a,b) => Number(favorites.has(key(b.title)))-Number(favorites.has(key(a.title))) || Number(previous.has(key(a.title)))-Number(previous.has(key(b.title))));
+  const result: Activity[] = [...locked];
+  for (const gap of gaps) {
+    let position = gap.start;
+    for (const task of gap.must) { result.push({title:task.title,description:"Make room for what matters to you.",start_time:minutesToTime(position),end_time:minutesToTime(position+task.duration_minutes)}); position += task.duration_minutes; }
+    const remaining = gap.end-position;
+    if (!remaining) continue;
+    if (!ordered.length) throw new Error("No ideas remain for the open time. Change preferences or start a new plan.");
+    const count = Math.min(8,Math.max(1,Math.round(remaining/42)),Math.max(1,Math.floor(remaining/15)));
+    for (let index=0;index<count;index++) {
+      const opener = position === start && !locked.length && !gap.must.length ? ordered.find(idea => idea.title === OPENERS[options.mode] && !previous.has(key(idea.title)) && !used.has(key(idea.title))) : undefined;
+      const idea = opener ?? ordered.find(item => !used.has(key(item.title))) ?? ordered[index%ordered.length];
+      const duration = Math.floor(remaining/count)+(index < remaining%count ? 1 : 0);
+      result.push({title:idea.title,description:idea.description,start_time:minutesToTime(position),end_time:minutesToTime(position+duration)}); position += duration; used.add(key(idea.title));
     }
-
-    if (cursor === start && !locked.length && !selected.length) {
-      const opener = ideas.find((idea) => idea.title === OPENERS[options.mode]);
-      if (opener && !previous.has(key(opener.title)) && !used.has(key(opener.title))) {
-        selected.push(opener);
-        used.add(key(opener.title));
-      }
-    }
-
-    const ordered = ideas.length ? [...ideas.slice(ideaOffset), ...ideas.slice(0, ideaOffset)] : [];
-    ordered.sort((a, b) => Number(favorites.has(key(b.title))) - Number(favorites.has(key(a.title))));
-    const fresh = ordered.filter((idea) => !previous.has(key(idea.title)) && !used.has(key(idea.title)));
-    const remaining = ordered.filter((idea) => !used.has(key(idea.title)) && !fresh.includes(idea));
-    const reusable = ordered.filter((idea) => used.has(key(idea.title)));
-    for (const idea of [...fresh, ...remaining, ...reusable]) {
-      if (selected.length >= count) break;
-      selected.push(idea);
-      used.add(key(idea.title));
-    }
-    if (!selected.length) throw new Error("No activities fit this block. Try another mode.");
-    ideaOffset = (ideaOffset + selected.length + 1) % Math.max(ideas.length, 1);
-
-    const base = Math.floor(length / selected.length);
-    const remainder = length % selected.length;
-    selected.forEach((idea, index) => {
-      const next = cursor + base + (index < remainder ? 1 : 0);
-      result.push({ title: idea.title, description: idea.description, start_time: minutesToTime(cursor), end_time: minutesToTime(next) });
-      cursor = next;
-    });
   }
-
-  for (const item of locked) {
-    const itemStart = timeToMinutes(item.start_time);
-    const itemEnd = timeToMinutes(item.end_time);
-    if (!Number.isFinite(itemStart) || !Number.isFinite(itemEnd) || itemStart < cursor || itemEnd <= itemStart || itemEnd > end) {
-      throw new Error("A locked activity no longer fits this block. Unlock it or change the time.");
-    }
-    fillGap(itemStart);
-    result.push(item);
-    cursor = itemEnd;
-  }
-  fillGap(end);
-  if (priorities.length) throw new Error("This block is too short for every priority. Try a longer block or fewer priorities.");
-  return result;
+  if (result.length > 64) throw new Error("This plan would contain more than 64 activities. Reduce locked activities or use a shorter block.");
+  return result.sort((a,b) => a.start_time.localeCompare(b.start_time));
 }
