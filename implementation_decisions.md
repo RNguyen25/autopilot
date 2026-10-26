@@ -24,4 +24,4 @@ The frontend selects `mode: "demo"` or `mode: "ai"` explicitly. Demo always uses
 
 ## Frontend revision behavior
 
-Regeneration preserves explicitly locked activities, including edits. Veto replaces the selected unlocked slot by preserving all other activities for that request, but does not permanently lock those other activities. The response includes `source` so the UI labels the actual generator. Plans remain in page memory; lock-in confirms the current plan without persisting it.
+Regeneration preserves explicitly locked activities, including edits. Veto replaces the selected unlocked slot by preserving all other activities for that request, but does not permanently lock those other activities. The response includes `source` so the UI labels the actual generator. Plans and history now persist in browser localStorage; lock-in confirms the current plan. Accounts and cloud persistence are proposed in [AUTH_PERSISTENCE_PLAN.md](AUTH_PERSISTENCE_PLAN.md).
