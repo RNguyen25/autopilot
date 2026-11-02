@@ -1,5 +1,8 @@
 import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
+import { DevTools } from "@/components/dev-tools";
+import { DEV_TOOLS } from "@/lib/dev-tools";
+import { DEFAULT_PALETTE, PALETTES, paletteBootScript } from "@/lib/palettes";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -8,12 +11,18 @@ export const metadata: Metadata = {
   appleWebApp: { capable: true, title: "Autopilot", statusBarStyle: "default" },
 };
 
-export const viewport: Viewport = { themeColor: "#f8f7f5" };
+export const viewport: Viewport = { themeColor: "#eee5e9" };
+
+const defaultMode = PALETTES.find((palette) => palette.id === DEFAULT_PALETTE)?.mode ?? "light";
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="en" className="h-full antialiased">
-      <body className="min-h-full flex flex-col">{children}</body>
+    <html lang="en" data-palette={DEFAULT_PALETTE} data-mode={defaultMode} style={{ colorScheme: defaultMode }} className="h-full antialiased" suppressHydrationWarning>
+      <head>{DEV_TOOLS && <script dangerouslySetInnerHTML={{ __html: paletteBootScript }} />}</head>
+      <body className="min-h-full flex flex-col">
+        {children}
+        {DEV_TOOLS && <DevTools />}
+      </body>
     </html>
   );
 }

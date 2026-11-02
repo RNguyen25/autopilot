@@ -6,7 +6,10 @@ import (
 	"errors"
 	"io"
 	"mime"
+	"net"
 	"net/http"
+	"net/url"
+	"regexp"
 	"sort"
 	"strings"
 	"time"
@@ -22,12 +25,46 @@ const (
 	generationLimit   = 25 * time.Second
 )
 
+// Request headers a developer uses to supply their own Claude API key. The key
+// is forwarded to Anthropic for that request only and is never stored or logged.
+const (
+	HeaderClaudeKey    = "X-Claude-Api-Key"
+	HeaderClaudeModel  = "X-Claude-Model"
+	HeaderClaudeEffort = "X-Claude-Effort"
+)
+
+// ClientKeyPolicy decides when per-request Claude keys are accepted.
+type ClientKeyPolicy int
+
+const (
+	// ClientKeysLocal accepts keys only from loopback browser origins
+	// (localhost, 127.0.0.0/8, ::1), which is where the dev panel runs.
+	ClientKeysLocal ClientKeyPolicy = iota
+	// ClientKeysAlways accepts keys from every allowed origin.
+	ClientKeysAlways
+	// ClientKeysOff ignores the dev panel entirely.
+	ClientKeysOff
+)
+
+// ClientAIConfig is a validated per-request Claude configuration.
+type ClientAIConfig struct {
+	APIKey string
+	Model  string
+	Effort string
+}
+
 // Options configures the generators and browser origins accepted by the API.
 // Local is always available as the demo generator. AI is optional.
 type Options struct {
 	Local          generator.Generator
 	AI             generator.Generator
 	AllowedOrigins []string
+	// ClientKeys controls developer-supplied Claude keys; the zero value
+	// accepts them from loopback origins only.
+	ClientKeys ClientKeyPolicy
+	// ClientAI builds the generator for a developer-supplied key. It defaults
+	// to generator.Claude.
+	ClientAI func(ClientAIConfig) generator.Generator
 }
 
 type handler struct {
@@ -35,6 +72,8 @@ type handler struct {
 	ai             generator.Generator
 	allowedOrigins map[string]struct{}
 	timeout        time.Duration
+	clientKeys     ClientKeyPolicy
+	clientAI       func(ClientAIConfig) generator.Generator
 }
 
 type generateRequest struct {
@@ -62,9 +101,10 @@ type generateResponse struct {
 }
 
 type healthResponse struct {
-	Status      string `json:"status"`
-	Source      string `json:"source"`
-	AIAvailable bool   `json:"ai_available"`
+	Status       string `json:"status"`
+	Source       string `json:"source"`
+	AIAvailable  bool   `json:"ai_available"`
+	ClientAIKeys bool   `json:"client_ai_keys"`
 }
 
 // NewHandler creates the schedule API handler. If Local is nil, the built-in
@@ -85,11 +125,19 @@ func newHandler(options Options, timeout time.Duration) http.Handler {
 			origins[origin] = struct{}{}
 		}
 	}
+	clientAI := options.ClientAI
+	if clientAI == nil {
+		clientAI = func(config ClientAIConfig) generator.Generator {
+			return generator.Claude{APIKey: config.APIKey, Model: config.Model, Effort: config.Effort}
+		}
+	}
 	return &handler{
 		local:          local,
 		ai:             options.AI,
 		allowedOrigins: origins,
 		timeout:        timeout,
+		clientKeys:     options.ClientKeys,
+		clientAI:       clientAI,
 	}
 }
 
@@ -126,7 +174,7 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusMethodNotAllowed, "Use GET to check API health.")
 			return
 		}
-		h.health(w)
+		h.health(w, r)
 	case "/plans/generate":
 		if r.Method != http.MethodPost {
 			w.Header().Set("Allow", methods)
@@ -146,7 +194,7 @@ func (h *handler) preflight(w http.ResponseWriter, r *http.Request, methods stri
 	}
 	w.Header().Set("Access-Control-Allow-Methods", methods)
 	if r.URL.Path == "/plans/generate" {
-		w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization")
+		w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization, "+HeaderClaudeKey+", "+HeaderClaudeModel+", "+HeaderClaudeEffort)
 	}
 	w.WriteHeader(http.StatusNoContent)
 }
@@ -160,12 +208,66 @@ func methodAllowed(methods, requested string) bool {
 	return false
 }
 
-func (h *handler) health(w http.ResponseWriter) {
+func (h *handler) health(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, healthResponse{
-		Status:      "ok",
-		Source:      h.defaultSource(),
-		AIAvailable: h.ai != nil,
+		Status:       "ok",
+		Source:       h.defaultSource(),
+		AIAvailable:  h.ai != nil,
+		ClientAIKeys: h.clientKeysAllowed(r),
 	})
+}
+
+// clientKeysAllowed reports whether this request may carry its own Claude key.
+func (h *handler) clientKeysAllowed(r *http.Request) bool {
+	switch h.clientKeys {
+	case ClientKeysAlways:
+		return true
+	case ClientKeysOff:
+		return false
+	}
+	origin, err := url.Parse(r.Header.Get("Origin"))
+	if err != nil || origin.Host == "" {
+		return false
+	}
+	host := origin.Hostname()
+	if strings.EqualFold(host, "localhost") {
+		return true
+	}
+	ip := net.ParseIP(host)
+	return ip != nil && ip.IsLoopback()
+}
+
+var claudeModelPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9.-]{0,99}$`)
+
+// clientAIConfig reads the developer's Claude settings from request headers.
+// ok is false when no key was supplied.
+func clientAIConfig(header http.Header) (config ClientAIConfig, ok bool, err error) {
+	config.APIKey = strings.TrimSpace(header.Get(HeaderClaudeKey))
+	if config.APIKey == "" {
+		return config, false, nil
+	}
+	if len(config.APIKey) < 20 || len(config.APIKey) > 400 || strings.ContainsFunc(config.APIKey, func(r rune) bool { return r <= ' ' || r == 0x7f }) {
+		return config, true, errors.New("The Claude API key looks malformed. Paste it again in the dev AI panel.")
+	}
+	config.Model = strings.TrimSpace(header.Get(HeaderClaudeModel))
+	if config.Model == "" {
+		config.Model = generator.DefaultClaudeModel
+	}
+	if !claudeModelPattern.MatchString(config.Model) {
+		return config, true, errors.New("The Claude model name is not valid.")
+	}
+	config.Effort = strings.TrimSpace(header.Get(HeaderClaudeEffort))
+	if config.Effort == "" {
+		config.Effort = generator.DefaultClaudeEffort
+	}
+	valid := false
+	for _, effort := range generator.ClaudeEfforts {
+		valid = valid || config.Effort == effort
+	}
+	if !valid {
+		return config, true, errors.New("Claude effort must be low, medium, high, xhigh, or max.")
+	}
+	return config, true, nil
 }
 
 func (h *handler) generate(w http.ResponseWriter, r *http.Request) {
@@ -244,10 +346,26 @@ func (h *handler) generate(w http.ResponseWriter, r *http.Request) {
 		excluded = append(excluded, required.Title)
 	}
 
-	selected, source, err := h.selectGenerator(input.Mode)
-	if err != nil {
-		writeError(w, http.StatusServiceUnavailable, err.Error())
-		return
+	var selected generator.Generator
+	var source string
+	clientConfig, hasClientKey, err := clientAIConfig(r.Header)
+	switch {
+	case hasClientKey && input.Mode != "demo":
+		if err != nil {
+			writeError(w, http.StatusBadRequest, err.Error())
+			return
+		}
+		if !h.clientKeysAllowed(r) {
+			writeError(w, http.StatusForbidden, "This API only accepts developer Claude keys from local origins. Set ALLOW_CLIENT_AI_KEYS=1 to allow them.")
+			return
+		}
+		selected, source = h.clientAI(clientConfig), "ai"
+	default:
+		selected, source, err = h.selectGenerator(input.Mode)
+		if err != nil {
+			writeError(w, http.StatusServiceUnavailable, err.Error())
+			return
+		}
 	}
 
 	ctx, cancel := context.WithTimeout(r.Context(), h.timeout)
