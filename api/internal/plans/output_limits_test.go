@@ -17,7 +17,16 @@ func providerWithDrafts(t *testing.T, drafts []generator.Activity) (generator.Op
 	calls := new(int)
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		*calls++
-		plan, _ := json.Marshal(map[string]any{"activities": drafts})
+		responseDrafts := append([]generator.Activity(nil), drafts...)
+		// Each free gap gets its own batch of titles, like a provider following
+		// the growing exclusion list. Reusing the same canned names would now
+		// correctly trigger the cross-gap duplicate guard.
+		if *calls > 1 {
+			for i := range responseDrafts {
+				responseDrafts[i].Title = fmt.Sprintf("%s gap %d", responseDrafts[i].Title, *calls)
+			}
+		}
+		plan, _ := json.Marshal(map[string]any{"activities": responseDrafts})
 		_ = json.NewEncoder(w).Encode(map[string]any{
 			"status": "completed",
 			"output": []any{map[string]any{"content": []any{map[string]any{"type": "output_text", "text": string(plan)}}}},

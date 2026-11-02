@@ -186,10 +186,13 @@ func fitPlan(drafts []Activity, minutes int, excluded []string) ([]Activity, err
 	// best-effort via prompt instructions before this cleanup step.
 	blocked := titleSet(excluded)
 	plan := make([]Activity, 0, len(drafts))
+	seen := make(map[string]bool, len(drafts))
 	for _, item := range drafts {
 		item.Title = strings.TrimSpace(item.Title)
 		item.Description = strings.TrimSpace(item.Description)
-		if item.Title != "" && item.Description != "" && !blocked[titleKey(item.Title)] {
+		key := titleKey(item.Title)
+		if item.Title != "" && item.Description != "" && !blocked[key] && !seen[key] {
+			seen[key] = true
 			plan = append(plan, item)
 		}
 	}

@@ -1,8 +1,10 @@
 import { defineConfig, devices } from "@playwright/test";
 import path from "node:path";
 
-const webUrl = "http://127.0.0.1:3003";
-const apiUrl = "http://127.0.0.1:8080";
+const webPort = process.env.E2E_WEB_PORT ?? "3003";
+const apiPort = process.env.E2E_API_PORT ?? "8080";
+const webUrl = `http://127.0.0.1:${webPort}`;
+const apiUrl = `http://127.0.0.1:${apiPort}`;
 const apiDirectory = path.resolve(process.cwd(), "../api");
 const apiServer = {
   command: "go run .",
@@ -11,7 +13,7 @@ const apiServer = {
   timeout: 120_000,
   reuseExistingServer: !process.env.CI,
   env: {
-    API_ADDR: "127.0.0.1:8080",
+    API_ADDR: `127.0.0.1:${apiPort}`,
     WEB_ORIGIN: webUrl,
     OPENAI_API_KEY: "",
   },
@@ -21,11 +23,12 @@ const apiServer = {
 const webServers = [
   ...(process.env.E2E_REAL_API ? [apiServer] : []),
   {
-    command: "npm run start -- --hostname 127.0.0.1 --port 3003",
+    command: `npm run start -- --hostname 127.0.0.1 --port ${webPort}`,
     cwd: process.cwd(),
     url: webUrl,
     timeout: 120_000,
     reuseExistingServer: !process.env.CI,
+    env: { NEXT_PUBLIC_API_URL: apiUrl },
   },
 ];
 

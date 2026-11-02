@@ -1,4 +1,4 @@
-import type { DayMode } from "./local-planner";
+import { normalizeActivityTitle, type DayMode } from "./local-planner";
 import type { Preferences } from "./product-types";
 
 export type Activity = {
@@ -219,7 +219,7 @@ export async function generatePlan(options: GeneratePlanOptions, signal?: AbortS
   }
 
   for (const mustDo of options.preferences?.must_dos ?? []) {
-    if (!activities.some(activity => activity.title.trim().toLowerCase() === mustDo.title.trim().toLowerCase() && minutes(activity.end_time)-minutes(activity.start_time) === mustDo.duration_minutes)) {
+    if (!activities.some(activity => normalizeActivityTitle(activity.title) === normalizeActivityTitle(mustDo.title) && minutes(activity.end_time)-minutes(activity.start_time) === mustDo.duration_minutes)) {
       throw new PlanApiError("The plan service did not preserve a must-do and its duration. Try again.", "response", response.status);
     }
   }

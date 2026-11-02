@@ -3,8 +3,9 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { AccountError, accountRequest, createSavedPlan, listPlans, loadMe, updateMe, updateSavedPlan } from '../lib/account-api';
 import { guestSignals, readGuest, writeGuest } from '../lib/guest-storage';
 import { prepareGuestImport } from '../lib/import-snapshots';
+import { readAccountPlanEngine, writeAccountPlanEngine } from '../lib/plan-engine-storage';
 export { pauseImported } from '../lib/import-snapshots';
-import { EMPTY_SIGNALS, type Me, type Preferences, type SavedPlan, type Session } from '../lib/product-types';
+import { EMPTY_SIGNALS, type Me, type PlanEngine, type Preferences, type SavedPlan, type Session } from '../lib/product-types';
 import type { Account } from './use-account';
 
 type SyncState = { status: 'pending' | 'saved' | 'error' | 'conflict'; message?: string };
@@ -24,6 +25,7 @@ export function usePlanStorage(account: Account) {
   const [error, setError] = useState('');
   const [sync, setSync] = useState<Record<string, SyncState>>({});
   const [enabled, setEnabled] = useState(true);
+  const [engine, setEngine] = useState<PlanEngine>('curated');
   const [resetAt, setResetAt] = useState(0);
   const [guestCount, setGuestCount] = useState(0);
   const controller = useRef<AbortController | null>(null);
@@ -77,8 +79,9 @@ export function usePlanStorage(account: Account) {
     const abort = controller.current!;
     setError('');
     if (owner === 'guest') {
-      const saved = readGuest(); setSession(saved.session); setHistory(saved.history); setEnabled(saved.personalizationEnabled ?? true); setResetAt(saved.learningResetAt ?? 0); setReady(true); return;
+      const saved = readGuest(); setSession(saved.session); setHistory(saved.history); setEnabled(saved.personalizationEnabled ?? true); setResetAt(saved.learningResetAt ?? 0); setEngine(saved.engine ?? 'curated'); setReady(true); return;
     }
+    setEngine(readAccountPlanEngine(owner) ?? 'curated');
     retainedDrafts.set(owner, drafts.current); retainedRevisions.set(owner,baseRevisions.current);
     const guest = readGuest(); setGuestCount(new Set([...(guest.session ? [guest.session.id] : []), ...guest.history.map(entry => entry.id)]).size);
     try {
@@ -119,9 +122,10 @@ export function usePlanStorage(account: Account) {
   useEffect(() => {
     if (!ready) return;
     if (owner === 'guest') {
-      if (!writeGuest({session, history, personalizationEnabled: enabled, learningResetAt: resetAt})) setError('Browser storage is unavailable. Keep this page open to retain this guest plan.');
+      if (!writeGuest({session, history, personalizationEnabled: enabled, learningResetAt: resetAt, engine})) setError('Browser storage is unavailable. Keep this page open to retain this guest plan.');
       return;
     }
+    writeAccountPlanEngine(owner, engine);
     const plans = new Map(history.map(value => [value.id,value]));
     if (session) plans.set(session.id, session);
     for (const [id, plan] of plans) {
@@ -131,7 +135,7 @@ export function usePlanStorage(account: Account) {
         drafts.current.set(id, plan); persistPending(); void flush(id);
       }
     }
-  }, [session, history, ready, owner, enabled, resetAt, flush,persistPending]);
+  }, [session, history, ready, owner, enabled, resetAt, engine, flush,persistPending]);
   async function importGuest() {
     const abort = controller.current!;
     if (!token.current || !ready) return;
@@ -206,7 +210,7 @@ export function usePlanStorage(account: Account) {
       remote.current.delete(id); setHistory(current => current.filter(entry => entry.id !== id)); setSession(current => current?.id === id ? null : current); setSync(current => {const next={...current};delete next[id];return next;});
     } catch(cause) { if (!abort.signal.aborted) setError(cause instanceof Error ? cause.message : 'Could not delete this plan.'); }
   }
-  return { session,setSession,history: history.map(entry => session?.id === entry.id ? session : entry),setHistory,ready,me,error,sync,enabled, guestCount, importGuest, profileChange,resetLearning, initialize,deletePlan,
+  return { session,setSession,history: history.map(entry => session?.id === entry.id ? session : entry),setHistory,ready,me,error,sync,enabled,engine,setEngine, guestCount, importGuest, profileChange,resetLearning, initialize,deletePlan,
     signals: owner === 'guest' ? guestSignals(history,resetAt) : me?.personalization ?? EMPTY_SIGNALS,
     toggleLearning: () => owner === 'guest' ? setEnabled(value => !value) : void profileChange({personalization_enabled: !enabled}),
     retry: (id: string) => { blocked.current.delete(id); void flush(id); }, resolveConflict,

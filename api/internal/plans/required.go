@@ -27,17 +27,17 @@ func reserveRequired(start, end int, locked []activity, required []generator.Mus
 			}
 			a, _ := parseMinutes(fixed.StartTime)
 			b, _ := parseMinutes(fixed.EndTime)
-			if fixed.Title == item.Title && b-a == item.DurationMinutes {
+			if b-a == item.DurationMinutes {
 				matched = true
 			} else {
 				conflicting = true
 			}
 		}
+		if conflicting || matched && matchingLocks(locked, item.Title) != 1 {
+			return nil, errors.New("A locked must-do must keep exactly the required title and duration. Adjust the must-do or unlock it.")
+		}
 		if matched {
 			continue
-		}
-		if conflicting {
-			return nil, errors.New("A locked must-do must keep exactly the required title and duration. Adjust the must-do or unlock it.")
 		}
 		pending = append(pending, item)
 	}
@@ -86,4 +86,14 @@ func reserveRequired(start, end int, locked []activity, required []generator.Mus
 	}
 	sort.Slice(result, func(i, j int) bool { return result[i].StartTime < result[j].StartTime })
 	return result, nil
+}
+
+func matchingLocks(locked []activity, title string) int {
+	matches := 0
+	for _, fixed := range locked {
+		if generator.SameTitle(title, fixed.Title) {
+			matches++
+		}
+	}
+	return matches
 }

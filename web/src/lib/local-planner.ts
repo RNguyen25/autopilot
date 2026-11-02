@@ -97,7 +97,18 @@ const OPENERS: Record<DayMode, string> = {
   active: "Ease into movement",
 };
 
-const key = (title: string) => title.trim().toLocaleLowerCase();
+export function normalizeActivityTitle(title: string): string {
+  return Array.from(title).map((character) => {
+    // Go's unicode.ToLower applies simple lowercasing to U+0130, while JS's
+    // full lowercase expands it to i + combining dot.
+    if (character === "\u0130") return "i";
+    if (/[\p{L}\p{N}]/u.test(character)) return character.toLowerCase();
+    if (/[\p{P}\p{S}\s]/u.test(character)) return " ";
+    return "";
+  }).join("").replace(/\s+/g, " ").trim();
+}
+
+const key = normalizeActivityTitle;
 
 export function timeToMinutes(time: string): number {
   if (!/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(time)) return NaN;
@@ -124,7 +135,13 @@ export function formatDuration(minutes: number): string {
 }
 
 export function parsePriorities(input: string): string[] {
-  return [...new Set(input.split(/[\n,]+/).map((item) => item.trim()).filter(Boolean))];
+  const seen = new Set<string>();
+  return input.split(/[\n,]+/).map((item) => item.trim()).filter((item) => {
+    const normalized = key(item);
+    if (!normalized || seen.has(normalized)) return false;
+    seen.add(normalized);
+    return true;
+  }).slice(0, 4);
 }
 
 export type LocalPlanOptions = {
@@ -158,7 +175,7 @@ export function generateLocalPlan(options: LocalPlanOptions): Activity[] {
   }
   if (cursor < end) gaps.push({start:cursor,end,must:[]});
   const mustDos = options.mustDos ?? (options.priorities ?? []).map(title => ({title,duration_minutes:15}));
-  if (mustDos.length > 4 || mustDos.some(item => !item.title.trim() || item.title.length > 120 || !Number.isInteger(item.duration_minutes) || item.duration_minutes < 1 || item.duration_minutes > 480)) throw new Error("Add up to four must-dos, each with a title and 1–480 minutes.");
+  if (mustDos.length > 4 || mustDos.some(item => !item.title.trim() || Array.from(item.title.trim()).length > 120 || /\p{Cc}/u.test(item.title) || !key(item.title) || !Number.isInteger(item.duration_minutes) || item.duration_minutes < 1 || item.duration_minutes > 480)) throw new Error("Add up to four must-dos, each with a 1–120 character title and 1–480 minutes.");
   const hardExcluded = new Set((options.excludedTitles ?? []).map(key));
   if (new Set(mustDos.map(task => key(task.title))).size !== mustDos.length) throw new Error("Use each must-do title only once, including differences in capitalization or spacing.");
   const pending: MustDo[] = [];
@@ -182,7 +199,8 @@ export function generateLocalPlan(options: LocalPlanOptions): Activity[] {
   const previous = new Set((options.previousTitles ?? []).map(key));
   const favorites = new Set((options.favoriteTitles ?? []).map(key));
   const used = new Set([...locked.map(item => key(item.title)),...mustDos.map(item => key(item.title))]);
-  const ideas = CATALOG[options.mode].filter(idea => !excluded.has(key(idea.title)) && (options.budget !== "free" || !idea.cost) && (options.energy !== "low" || !idea.energy) && (!idea.place || !options.place || options.place === "anywhere" || idea.place === options.place));
+  const catalogExcluded = new Set([...excluded, ...locked.map(item => key(item.title)), ...mustDos.map(item => key(item.title))]);
+  const ideas = CATALOG[options.mode].filter(idea => !catalogExcluded.has(key(idea.title)) && (options.budget !== "free" || !idea.cost) && (options.energy !== "low" || !idea.energy) && (!idea.place || !options.place || options.place === "anywhere" || idea.place === options.place));
   const offset = Math.abs(options.seed)%Math.max(ideas.length,1);
   const ordered = [...ideas.slice(offset),...ideas.slice(0,offset)];
   ordered.sort((a,b) => Number(favorites.has(key(b.title)))-Number(favorites.has(key(a.title))) || Number(previous.has(key(a.title)))-Number(previous.has(key(b.title))));

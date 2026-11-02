@@ -315,10 +315,16 @@ func validateLocked(input []activity, start, end int) ([]activity, error) {
 
 func (h *handler) fill(ctx context.Context, g generator.Generator, start, end int, locked []activity, excluded, previous []string) ([]activity, error) {
 	result := make([]activity, 0, len(locked)+8)
+	gapExcluded := append([]string(nil), excluded...)
+	// Locked titles are fixed content too: generated activities must not repeat
+	// them in another gap.
+	for _, item := range locked {
+		gapExcluded = append(gapExcluded, item.Title)
+	}
 	cursor := start
 	for index, item := range locked {
 		itemStart, _ := parseMinutes(item.StartTime)
-		generated, err := generateGap(ctx, g, itemStart-cursor, cursor, excluded, previous)
+		generated, err := generateGap(ctx, g, itemStart-cursor, cursor, gapExcluded, previous)
 		if err != nil {
 			return nil, err
 		}
@@ -328,10 +334,13 @@ func (h *handler) fill(ctx context.Context, g generator.Generator, start, end in
 			return nil, errors.New("Generated plan exceeds the 64-activity limit. Try again or use fewer locked intervals.")
 		}
 		result = append(result, generated...)
+		for _, generatedItem := range generated {
+			gapExcluded = append(gapExcluded, generatedItem.Title)
+		}
 		result = append(result, item)
 		cursor, _ = parseMinutes(item.EndTime)
 	}
-	generated, err := generateGap(ctx, g, end-cursor, cursor, excluded, previous)
+	generated, err := generateGap(ctx, g, end-cursor, cursor, gapExcluded, previous)
 	if err != nil {
 		return nil, err
 	}
@@ -360,13 +369,17 @@ func generateGap(ctx context.Context, g generator.Generator, minutes, start int,
 		return nil, err
 	}
 	result := make([]activity, 0, len(drafted))
+	seen := make(map[string]bool, len(excluded)+len(drafted))
+	for _, title := range excluded {
+		seen[generator.NormalizeTitle(title)] = true
+	}
 	cursor := start
 	for _, item := range drafted {
-		for _, veto := range excluded {
-			if generator.SameTitle(item.Title, veto) {
-				return nil, errors.New("Generator returned a vetoed or already required activity. Try again.")
-			}
+		key := generator.NormalizeTitle(item.Title)
+		if seen[key] {
+			return nil, errors.New("Generator returned a vetoed, required, or repeated activity. Try again.")
 		}
+		seen[key] = true
 		next := cursor + item.DurationMinutes
 		result = append(result, activity{
 			Title:       item.Title,

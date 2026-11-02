@@ -257,7 +257,24 @@ func TestSavedPlanImportRetryNeverOverwrites(t *testing.T) {
 	}
 }
 func TestRejectsNestedInvalidSessionsBeforeStorage(t *testing.T) {
-	cases := map[string]func(map[string]any){"overlap": func(s map[string]any) { s["items"].([]any)[0].(map[string]any)["end_time"] = "16:00" }, "status": func(s map[string]any) { s["items"].([]any)[0].(map[string]any)["status"] = "admin" }, "missing locked": func(s map[string]any) { delete(s["items"].([]any)[0].(map[string]any), "locked") }, "bad feedback": func(s map[string]any) { s["feedback"].(map[string]any)["fit"] = 8 }, "foreign feedback ID": func(s map[string]any) { s["feedback"].(map[string]any)["completedItemIds"] = []string{"foreign"} }, "unknown nested": func(s map[string]any) { s["items"].([]any)[0].(map[string]any)["user_id"] = testUID }, "wrong ID": func(s map[string]any) { s["id"] = testUID }, "duration": func(s map[string]any) { s["end"] = "14:10" }, "timer": func(s map[string]any) { s["timerElapsedMs"] = -1 }, "must dos": func(s map[string]any) { s["mustDos"] = []MustDo{{Title: "x", DurationMinutes: 0}} }}
+	cases := map[string]func(map[string]any){
+		"overlap":             func(s map[string]any) { s["items"].([]any)[0].(map[string]any)["end_time"] = "16:00" },
+		"status":              func(s map[string]any) { s["items"].([]any)[0].(map[string]any)["status"] = "admin" },
+		"missing locked":      func(s map[string]any) { delete(s["items"].([]any)[0].(map[string]any), "locked") },
+		"bad feedback":        func(s map[string]any) { s["feedback"].(map[string]any)["fit"] = 8 },
+		"foreign feedback ID": func(s map[string]any) { s["feedback"].(map[string]any)["completedItemIds"] = []string{"foreign"} },
+		"unknown nested":      func(s map[string]any) { s["items"].([]any)[0].(map[string]any)["user_id"] = testUID },
+		"wrong ID":            func(s map[string]any) { s["id"] = testUID },
+		"duration":            func(s map[string]any) { s["end"] = "14:10" },
+		"timer":               func(s map[string]any) { s["timerElapsedMs"] = -1 },
+		"must dos":            func(s map[string]any) { s["mustDos"] = []MustDo{{Title: "x", DurationMinutes: 0}} },
+		"duplicate must-do titles": func(s map[string]any) {
+			s["mustDos"] = []MustDo{{Title: "Read", DurationMinutes: 15}, {Title: "read!", DurationMinutes: 20}}
+		},
+		"control must-do title":  func(s map[string]any) { s["mustDos"] = []MustDo{{Title: "Read\n", DurationMinutes: 15}} },
+		"control activity title": func(s map[string]any) { s["items"].([]any)[0].(map[string]any)["title"] = "Walk\n" },
+		"control excluded title": func(s map[string]any) { s["excludedTitles"] = []string{"Read\t"} },
+	}
 	h, tok := newMock(t, func(*http.Request) *http.Response {
 		t.Error("invalid session reached storage")
 		return response(nil, 500)
@@ -310,6 +327,36 @@ func TestProfileCreationIsIdempotentAndPatchChecksRevision(t *testing.T) {
 		t.Fatalf("%d %s", w.Code, w.Body)
 	}
 }
+
+func TestProfileRejectsNormalizedDuplicateAndControlMustDoTitles(t *testing.T) {
+	cases := map[string][]MustDo{
+		"case and spacing variants": {{Title: "Read", DurationMinutes: 15}, {Title: " read ", DurationMinutes: 20}},
+		"punctuation variants":      {{Title: "Read!", DurationMinutes: 15}, {Title: "read", DurationMinutes: 20}},
+		"control character":         {{Title: "Read\u001b", DurationMinutes: 15}},
+		"punctuation only":          {{Title: "---", DurationMinutes: 15}},
+	}
+	for name, mustDos := range cases {
+		t.Run(name, func(t *testing.T) {
+			storageCalls := 0
+			h, token := newMock(t, func(r *http.Request) *http.Response {
+				storageCalls++
+				if r.Method != "GET" || r.URL.Path != "/rest/v1/profiles" {
+					t.Errorf("invalid preferences reached storage: %s %s", r.Method, r.URL.Path)
+				}
+				return response([]Profile{sampleProfile()}, 200)
+			})
+			preferences := Preferences{DayType: "lazy", Energy: "low", Budget: "free", Place: "anywhere", MustDos: mustDos}
+			w := request(h, token, "PATCH", "/me", map[string]any{"expected_revision": 1, "preferences": preferences})
+			if w.Code != 400 {
+				t.Fatalf("status %d: %s", w.Code, w.Body)
+			}
+			if storageCalls != 1 {
+				t.Fatalf("invalid preferences caused %d storage calls; want profile lookup only", storageCalls)
+			}
+		})
+	}
+}
+
 func TestPersonalizationResetExcludesOldFeedbackAndKeepsPlans(t *testing.T) {
 	cutoff := time.Now()
 	p := sampleProfile()

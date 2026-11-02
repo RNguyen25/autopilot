@@ -54,7 +54,7 @@ func (g OpenAI) GenerateWithOptions(ctx context.Context, minutes int, excluded [
 		"instructions": buildInstructionsFor(options),
 		"input":        buildInputWithOptions(minutes, excluded, options),
 		"text": map[string]any{"format": map[string]any{
-			"type": "json_schema", "name": "lazy_schedule", "strict": true, "schema": planSchema,
+			"type": "json_schema", "name": "autopilot_schedule", "strict": true, "schema": planSchema,
 		}},
 	})
 	if err != nil {

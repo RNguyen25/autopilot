@@ -1,6 +1,7 @@
 import type { Activity } from './plans';
 import type { Budget, DayMode, Energy, Place } from './local-planner';
 export type MustDo = { title: string; duration_minutes: number };
+export type PlanEngine = 'curated' | 'ai';
 export type Preferences = { day_type: DayMode; energy: Energy; budget: Budget; place: Place; must_dos: MustDo[] };
 export type Item = Activity & { id: string; locked: boolean; status: 'pending' | 'done' | 'skipped' };
 export type Feedback = { fit: number; energy: number; reuse: boolean; completedItemIds?: string[]; changes?: string; submittedAt?: number };

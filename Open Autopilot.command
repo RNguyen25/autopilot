@@ -29,7 +29,12 @@ if ! command -v node >/dev/null 2>&1 || ! command -v npm >/dev/null 2>&1; then
   exit 1
 fi
 
-# This optional file contains Supabase settings for the Go API, never browser secrets.
+# Load existing API settings; local overrides take precedence.
+if [ -f "$ROOT/api/.env" ]; then
+  set -a
+  . "$ROOT/api/.env"
+  set +a
+fi
 if [ -f "$ROOT/api/.env.local" ]; then
   set -a
   . "$ROOT/api/.env.local"

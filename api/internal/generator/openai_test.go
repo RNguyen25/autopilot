@@ -79,8 +79,15 @@ func TestOpenAISendsStructuredRequest(t *testing.T) {
 		if body.Model != defaultModel || body.Store == nil || *body.Store {
 			t.Errorf("unexpected model/store: %s", raw)
 		}
-		if format.Type != "json_schema" || format.Name != "lazy_schedule" || !format.Strict || format.Schema["additionalProperties"] != false {
+		if format.Type != "json_schema" || format.Name != "autopilot_schedule" || !format.Strict || format.Schema["additionalProperties"] != false {
 			t.Errorf("request does not use strict structured output: %s", raw)
+		}
+		properties := format.Schema["properties"].(map[string]any)
+		activities := properties["activities"].(map[string]any)
+		items := activities["items"].(map[string]any)
+		fields := items["properties"].(map[string]any)
+		if activities["maxItems"] != float64(maxActivities) || fields["title"].(map[string]any)["maxLength"] != float64(MaxTitleCharacters) || fields["description"].(map[string]any)["maxLength"] != float64(MaxDescriptionCharacters) {
+			t.Errorf("structured output schema omits saved-plan bounds: %#v", format.Schema)
 		}
 		if body.Instructions != instructions || !strings.Contains(body.Input, "exactly 180 minutes") || !strings.Contains(body.Input, `"Step outside"`) {
 			t.Errorf("unexpected prompt: %s", raw)
@@ -112,6 +119,27 @@ func TestOpenAIFitsDurationsToTheBlock(t *testing.T) {
 	}
 	if want := []int{30, 115, 5, 30}; !slices.Equal(durations, want) {
 		t.Errorf("durations = %v, want %v", durations, want)
+	}
+}
+
+func TestOpenAIDeduplicatesTitlesBeforeFitting(t *testing.T) {
+	g := fakeOpenAI(t, http.StatusOK, completed(
+		Activity{"Read a chapter", "Read a few pages.", 10},
+		Activity{"Read a chapter!", "Continue with the same book.", 20},
+		Activity{"Take a walk", "Walk around the block.", 30},
+	), nil)
+	got, err := g.Generate(context.Background(), 60, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 2 {
+		t.Fatalf("deduplicated plan = %+v", got)
+	}
+	if err := Validate(got, 60); err != nil {
+		t.Fatalf("deduplicated plan failed validation: %v (%+v)", err, got)
+	}
+	if SameTitle(got[0].Title, got[1].Title) {
+		t.Fatalf("plan repeats a normalized title: %+v", got)
 	}
 }
 

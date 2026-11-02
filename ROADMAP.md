@@ -4,7 +4,7 @@
 
 Autopilot fills a free block after the user picks a day type. Keep it focused on reducing decision fatigue, not a replacement calendar or habit tracker.
 
-## Delivered
+## Implemented
 
 - Same-day plans for six day types, with curated planning and server-side AI support for every day type.
 - Preferences and exact-duration must-dos; edit, swap, lock, run, pause, complete, skip, and shorten a plan.
@@ -24,6 +24,7 @@ Autopilot fills a free block after the user picks a day type. Keep it focused on
 
 - [Opening and setup instructions](README.md#open-the-website), [browser checks](web/TESTING.md), and [database setup and isolation checks](supabase/README.md).
 - Automated generation tests use mock provider responses. Live AI quality, model access, and latency require a separately configured provider; this implementation does not provision or change its credentials.
+- Live account verification remains pending: cross-browser profiles/plans, hosted isolation checks, and confirmation/recovery email delivery. Local database and mocked account tests cover the implementation.
 - Verify email confirmation and password-recovery delivery in the intended deployment. Authentication return URLs must match that website's origin.
 - Before exposing the generation API publicly, add server-enforced request limits and a provider usage budget. The included launcher binds local development services to loopback.
 - Measure the proposal targets for setup time, completion, and mode fit with real sessions before describing those targets as achieved.

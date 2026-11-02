@@ -32,7 +32,19 @@ func (g *testGenerator) Generate(ctx context.Context, minutes int, excluded []st
 	if g.fn != nil {
 		return g.fn(ctx, minutes, excluded)
 	}
-	return []generator.Activity{{Title: "Read", Description: "Choose a book", DurationMinutes: minutes}}, nil
+	for _, title := range []string{"Read", "Stretch", "Breathe", "Reflect", "Reset"} {
+		blocked := false
+		for _, veto := range excluded {
+			if generator.SameTitle(title, veto) {
+				blocked = true
+				break
+			}
+		}
+		if !blocked {
+			return []generator.Activity{{Title: title, Description: "Choose a book", DurationMinutes: minutes}}, nil
+		}
+	}
+	return nil, generator.ErrNoActivities
 }
 
 func post(t *testing.T, h http.Handler, body string) *httptest.ResponseRecorder {
@@ -80,9 +92,9 @@ func TestGenerateFillsGapsAndPreservesLockedContentAndExclusions(t *testing.T) {
 	want := []activity{
 		{Title: "Read", Description: "Choose a book", StartTime: "14:00", EndTime: "15:00"},
 		{Title: "My walk", Description: "Go outside", StartTime: "15:00", EndTime: "15:30"},
-		{Title: "Read", Description: "Choose a book", StartTime: "15:30", EndTime: "16:00"},
+		{Title: "Stretch", Description: "Choose a book", StartTime: "15:30", EndTime: "16:00"},
 		{Title: "  Dentist  ", Description: " Keep this text. ", StartTime: "16:00", EndTime: "16:15"},
-		{Title: "Read", Description: "Choose a book", StartTime: "16:15", EndTime: "17:00"},
+		{Title: "Breathe", Description: "Choose a book", StartTime: "16:15", EndTime: "17:00"},
 	}
 	if !reflect.DeepEqual(got.Activities, want) {
 		t.Fatalf("activities = %#v, want %#v", got.Activities, want)
@@ -91,9 +103,9 @@ func TestGenerateFillsGapsAndPreservesLockedContentAndExclusions(t *testing.T) {
 		t.Fatalf("source = %q, want demo", got.Source)
 	}
 	wantCalls := []generatorCall{
-		{minutes: 60, excluded: []string{"No screens", "Run"}},
-		{minutes: 30, excluded: []string{"No screens", "Run"}},
-		{minutes: 45, excluded: []string{"No screens", "Run"}},
+		{minutes: 60, excluded: []string{"No screens", "Run", "My walk", "  Dentist  "}},
+		{minutes: 30, excluded: []string{"No screens", "Run", "My walk", "  Dentist  ", "Read"}},
+		{minutes: 45, excluded: []string{"No screens", "Run", "My walk", "  Dentist  ", "Read", "Stretch"}},
 	}
 	if !reflect.DeepEqual(local.calls, wantCalls) {
 		t.Fatalf("generator calls = %#v, want %#v", local.calls, wantCalls)
@@ -101,8 +113,13 @@ func TestGenerateFillsGapsAndPreservesLockedContentAndExclusions(t *testing.T) {
 }
 
 func TestRegenerationHistoryAppliesToUnlockedGapsAndPreservesLocks(t *testing.T) {
-	local := &testGenerator{fn: func(_ context.Context, minutes int, _ []string) ([]generator.Activity, error) {
-		return []generator.Activity{{Title: "Fresh option", Description: "Try this activity.", DurationMinutes: minutes}}, nil
+	local := &testGenerator{fn: func(_ context.Context, minutes int, excluded []string) ([]generator.Activity, error) {
+		for _, title := range []string{"Fresh option", "Another fresh option"} {
+			if !slices.Contains(excluded, title) {
+				return []generator.Activity{{Title: title, Description: "Try this activity.", DurationMinutes: minutes}}, nil
+			}
+		}
+		return nil, generator.ErrNoActivities
 	}}
 	h := NewHandler(Options{Local: local})
 	body := `{"start_time":"10:00","end_time":"10:30","locked_activities":[{"title":"Saved locked activity","description":"Keep this exact text.","start_time":"10:10","end_time":"10:20"}],"excluded_titles":["Hard veto"],"previous_titles":["Old unlocked activity"]}`
@@ -119,18 +136,50 @@ func TestRegenerationHistoryAppliesToUnlockedGapsAndPreservesLocks(t *testing.T)
 	}) {
 		t.Fatalf("locked content was changed or moved: %#v", got.Activities)
 	}
-	wantExcluded := []string{"Hard veto", "Old unlocked activity"}
 	if len(local.calls) != 2 {
 		t.Fatalf("generator calls = %d, want two unlocked gaps", len(local.calls))
 	}
-	for _, call := range local.calls {
-		if !reflect.DeepEqual(call.excluded, wantExcluded) {
-			t.Errorf("temporary exclusions = %v, want %v", call.excluded, wantExcluded)
-		}
-		if slices.Contains(call.excluded, "Saved locked activity") {
-			t.Errorf("locked title was incorrectly added to temporary exclusions: %v", call.excluded)
-		}
+	wantFirst := []string{"Hard veto", "Saved locked activity", "Old unlocked activity"}
+	wantSecond := []string{"Hard veto", "Saved locked activity", "Fresh option", "Old unlocked activity"}
+	if !reflect.DeepEqual(local.calls[0].excluded, wantFirst) || !reflect.DeepEqual(local.calls[1].excluded, wantSecond) {
+		t.Fatalf("dynamic exclusions = %v, want %v then %v", local.calls, wantFirst, wantSecond)
 	}
+}
+
+func TestOmittedPreferencesReachGeneratorAsDocumentedDefaults(t *testing.T) {
+	g := &contextualGenerator{}
+	rr := post(t, NewHandler(Options{AI: g}), `{"start_time":"10:00","end_time":"11:00","mode":"ai"}`)
+	if rr.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200; body: %s", rr.Code, rr.Body.String())
+	}
+	if len(g.options) != 1 {
+		t.Fatalf("received options = %+v", g.options)
+	}
+	got := g.options[0]
+	if got.DayType != "lazy" || got.Preferences.Energy != "low" || got.Preferences.Budget != "free" || got.Preferences.Place != "anywhere" {
+		t.Fatalf("omitted choices were not normalized: %+v", got)
+	}
+}
+
+func TestGeneratorCannotRepeatTitlesWithinOrAcrossGaps(t *testing.T) {
+	provider := &testGenerator{fn: func(_ context.Context, minutes int, excluded []string) ([]generator.Activity, error) {
+		if !slices.Contains(excluded, "Unique first") {
+			return []generator.Activity{{Title: "Unique first", Description: "First activity.", DurationMinutes: minutes}}, nil
+		}
+		return []generator.Activity{{Title: "Unique second", Description: "Second activity.", DurationMinutes: minutes}}, nil
+	}}
+	body := `{"start_time":"10:00","end_time":"10:30","locked_activities":[{"title":"Fixed","description":"Keep fixed.","start_time":"10:10","end_time":"10:20"}]}`
+	rr := post(t, NewHandler(Options{AI: provider}), body)
+	if rr.Code != http.StatusOK {
+		t.Fatalf("status = %d, body: %s", rr.Code, rr.Body.String())
+	}
+	if len(provider.calls) != 2 || !slices.Contains(provider.calls[1].excluded, "Unique first") {
+		t.Fatalf("earlier generated title not excluded in later gap: %+v", provider.calls)
+	}
+	bad := &testGenerator{fn: func(_ context.Context, minutes int, _ []string) ([]generator.Activity, error) {
+		return []generator.Activity{{Title: "Same title", Description: "First.", DurationMinutes: minutes - 1}, {Title: "Same title!", Description: "Second.", DurationMinutes: 1}}, nil
+	}}
+	assertJSONError(t, post(t, NewHandler(Options{AI: bad}), `{"start_time":"10:00","end_time":"10:30","mode":"ai"}`), http.StatusBadGateway)
 }
 
 func TestThirtyMinuteMinimumStillAllowsOneMinuteGaps(t *testing.T) {

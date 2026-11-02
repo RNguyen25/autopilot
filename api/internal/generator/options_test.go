@@ -8,6 +8,17 @@ import (
 	"testing"
 )
 
+func TestNormalizeOptionsDefaultsOmittedPreferences(t *testing.T) {
+	got, err := NormalizeOptions(PlanOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := PlanOptions{DayType: "lazy", Preferences: Preferences{Energy: "low", Budget: "free", Place: "anywhere"}}
+	if got.DayType != want.DayType || got.Preferences.Energy != want.Preferences.Energy || got.Preferences.Budget != want.Preferences.Budget || got.Preferences.Place != want.Preferences.Place || len(got.Preferences.MustDos) != 0 {
+		t.Fatalf("normalized options = %+v, want %+v", got, want)
+	}
+}
+
 func TestAllDayTypesSendExplicitChoicesToOpenAI(t *testing.T) {
 	for _, day := range []string{"lazy", "focus", "recovery", "social", "errands", "active"} {
 		t.Run(day, func(t *testing.T) {
@@ -117,6 +128,28 @@ func TestOpenAIErrorsNeverEchoProviderPayloadOrModel(t *testing.T) {
 		_, err := g.Generate(context.Background(), 60, nil)
 		if err == nil || strings.Contains(err.Error(), "sk-secret") {
 			t.Fatalf("unsafe error: %v", err)
+		}
+	}
+}
+
+func TestInstructionsStateDayAndPreferenceBoundaries(t *testing.T) {
+	for _, want := range []string{
+		"Do not schedule errands, shopping, workouts, travel, paid social plans or services, prep tasks, or app/calendar setup",
+		"Free means spend nothing",
+		"Low budget means keep total spending under $25",
+		"Home means stay indoors at home with no travel",
+		"Use realistic durations. Do not stretch a quick task to fill time",
+		"do not repeat titles within this gap",
+		"Low energy means gentle, easy effort; medium means moderate effort; high permits more active effort",
+	} {
+		if !strings.Contains(instructions, want) {
+			t.Errorf("default instructions omitted %q", want)
+		}
+	}
+	active := buildInstructionsFor(PlanOptions{DayType: "active"})
+	for _, want := range []string{"Active Recovery means gentle, low-impact movement", "Avoid intense workouts, vigorous intervals, and strenuous exercise"} {
+		if !strings.Contains(active, want) {
+			t.Errorf("active instructions omitted %q", want)
 		}
 	}
 }

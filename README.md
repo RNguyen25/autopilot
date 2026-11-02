@@ -48,7 +48,7 @@ If the website says **connection refused**, start the launcher or run the comman
 
 1. Create a [Supabase](https://supabase.com/) project and apply the SQL files in [supabase/migrations](supabase/migrations) in filename order using its SQL Editor.
 2. Copy `web/.env.example` to `web/.env.local` and set `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` using the project's **Connect / API keys** settings.
-3. Copy `api/.env.example` to `api/.env.local` and set the matching `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY`. The Mac launcher reads this file. For manual startup, export these values in the API terminal; Go does not load `.env` files itself.
+3. Copy `api/.env.example` to `api/.env.local` and set the matching `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY`. The Mac launcher loads `api/.env`, then `.env.local` overrides. For manual startup, export these values in the API terminal; Go does not load `.env` files itself.
 4. In Supabase **Authentication → URL Configuration**, set the **Site URL** to `http://127.0.0.1:3000` and allow that address as an authentication redirect. Add your deployed website's exact origin when you host it.
 5. Restart the website and API after changing configuration. Open **Account** to sign up, confirm your email, and sign in.
 

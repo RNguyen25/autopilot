@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { generatePlan, getApiHealth, type Activity } from "../lib/plans";
+import { generatePlan, getApiHealth, type Activity, type PlanMode } from "../lib/plans";
 import { fitRemaining } from "../lib/adaptive-plan";
 import AccountPanel from "../components/AccountPanel";
 import { useAccount, type Account } from "../hooks/use-account";
@@ -10,13 +10,29 @@ import type { Item, Session, MustDo } from "../lib/product-types";
 import WellbeingStudio from "../components/WellbeingStudio";
 import {
   MODES, formatDuration, formatTime, generateLocalPlan, minutesToTime, parsePriorities,
-  timeToMinutes, type Budget, type DayMode, type Energy, type Place,
+  normalizeActivityTitle, timeToMinutes, type Budget, type DayMode, type Energy, type Place,
 } from "../lib/local-planner";
 
 type Editor = { id: string; title: string; description: string };
 const itemKey = (item: Activity) => [item.start_time, item.end_time, item.title, item.description].join("|");
 const id = () => crypto.randomUUID();
 const modeInfo = (mode: DayMode) => MODES.find((item) => item.id === mode) ?? MODES[0];
+const normalizedTitle = normalizeActivityTitle;
+function isValidMustDoTitle(title: string) {
+  const trimmed = title.trim();
+  return Array.from(trimmed).length >= 1 && Array.from(trimmed).length <= 120 && !/\p{Cc}/u.test(trimmed) && normalizedTitle(trimmed) !== "";
+}
+function restoreMustDos(value: unknown, legacyTitles = ""): MustDo[] {
+  if (Array.isArray(value) && value.length) {
+    return value.flatMap((item) => {
+      if (typeof item !== "object" || item === null || Array.isArray(item)) return [];
+      const mustDo = item as Partial<MustDo>;
+      if (typeof mustDo.title !== "string" || typeof mustDo.duration_minutes !== "number") return [];
+      return [{ title: mustDo.title, duration_minutes: mustDo.duration_minutes }];
+    }).slice(0, 4);
+  }
+  return parsePriorities(legacyTitles).map((title) => ({ title, duration_minutes: 15 }));
+}
 function suggestedTimes() {
   const now = new Date();
   let next = Math.ceil((now.getHours() * 60 + now.getMinutes() + 5) / 15) * 15;
@@ -37,7 +53,7 @@ function Planner({account}: {account: Account}) {
   const [start, setStart] = useState("14:00");
   const [end, setEnd] = useState("16:00");
   const [mode, setMode] = useState<DayMode>("lazy");
-  const [priorities, setPriorities] = useState("");
+  const [mustDos, setMustDos] = useState<MustDo[]>([]);
   const [budget, setBudget] = useState<Budget>("free");
   const [energy, setEnergy] = useState<Energy>("low");
   const [place, setPlace] = useState<Place>("anywhere");
@@ -46,7 +62,7 @@ function Planner({account}: {account: Account}) {
   const [working, setWorking] = useState(false);
   const [error, setError] = useState("");
   const [editing, setEditing] = useState<Editor | null>(null);
-  const [mustDoDurations, setMustDoDurations] = useState<Record<string,number>>({});
+  const [editError, setEditError] = useState("");
   const [changes,setChanges] = useState("");
   const [feedbackSkipped,setFeedbackSkipped] = useState(false);
   const generation = useRef<AbortController | null>(null);
@@ -67,15 +83,15 @@ function Planner({account}: {account: Account}) {
     const hydrate = window.setTimeout(() => {
     const saved = session;
     const defaults = storage.me?.profile.preferences;
-    const taskList = saved?.mustDos ?? defaults?.must_dos ?? [];
+    const taskList = saved ? restoreMustDos(saved.mustDos, saved.priorities ?? "") : defaults?.must_dos ?? [];
     if (saved) {
-      setMode(saved.mode); setStart(saved.start); setEnd(saved.end); setPriorities(saved.priorities ?? "");
-      setBudget(saved.budget ?? "free"); setEnergy(saved.energy ?? "low"); setPlace(saved.place ?? "anywhere"); setUseAI(saved.source === "ai");
+      setMode(saved.mode); setStart(saved.start); setEnd(saved.end); setMustDos(taskList);
+      setBudget(saved.budget ?? "free"); setEnergy(saved.energy ?? "low"); setPlace(saved.place ?? "anywhere"); setUseAI(saved.source === "ai"); storage.setEngine(saved.source === "ai" ? "ai" : "curated");
     } else {
       const times = suggestedTimes(); setStart(times.start); setEnd(times.end);
-      if (defaults) { setMode(defaults.day_type); setEnergy(defaults.energy); setBudget(defaults.budget); setPlace(defaults.place); setPriorities(taskList.map(item => item.title).join(", ")); }
+      if (defaults) { setMode(defaults.day_type); setEnergy(defaults.energy); setBudget(defaults.budget); setPlace(defaults.place); }
+      setMustDos(taskList); setUseAI(storage.engine === "ai");
     }
-    setMustDoDurations(Object.fromEntries(taskList.map(item => [item.title,item.duration_minutes])));
     },0);
     return () => window.clearTimeout(hydrate);
     // Hydrate once per account workspace; editing a plan must not overwrite the form.
@@ -112,8 +128,18 @@ function Planner({account}: {account: Account}) {
   const minutes = timeToMinutes(end) - timeToMinutes(start);
   const valid = Number.isFinite(minutes) && minutes >= 30 && minutes <= 480;
   const chosen = modeInfo(mode);
-  const mustDos: MustDo[] = parsePriorities(priorities).map(title => ({title, duration_minutes: mustDoDurations[title] ?? 15}));
   const preferences = {day_type: mode,energy,budget,place,must_dos:mustDos};
+  const mustDoTitleKeys = new Set<string>();
+  const mustDosValid = mustDos.length <= 4 && mustDos.every((item) => {
+    const titleKey = normalizedTitle(item.title);
+    const valid = isValidMustDoTitle(item.title) && !mustDoTitleKeys.has(titleKey) && Number.isInteger(item.duration_minutes) && item.duration_minutes >= 1 && item.duration_minutes <= 480;
+    mustDoTitleKeys.add(titleKey);
+    return valid;
+  });
+  const mustDosFit = mustDos.reduce((sum, item) => sum + (Number.isInteger(item.duration_minutes) ? item.duration_minutes : 0), 0) <= minutes;
+  const canCreatePlan = valid && mustDosValid && mustDosFit;
+  const requiredKeys = new Set((session ? restoreMustDos(session.mustDos, session.priorities) : []).map((item) => normalizedTitle(item.title)));
+  const isRequiredActivity = (item: Item) => requiredKeys.has(normalizedTitle(item.title));
   const completed = session?.items.filter((item) => item.status === "done").length ?? 0;
   const handled = session?.items.filter((item) => item.status !== "pending").length ?? 0;
   const progress = session?.items.length ? Math.round(handled / session.items.length * 100) : 0;
@@ -148,25 +174,47 @@ function Planner({account}: {account: Account}) {
     try {
       const fixed: Activity[] = retained.map(({ title, description, start_time, end_time }) => ({ title, description, start_time, end_time }));
       const vetoes = [...new Set([...(existing?.excludedTitles ?? []), ...excluded])];
+      const savedMustDos = existing ? restoreMustDos(existing.mustDos, existing.priorities ?? "") : mustDos;
+      const vetoedTitles = new Set(vetoes.map(normalizedTitle));
+      const selectedMustDos = savedMustDos.filter((item) => !vetoedTitles.has(normalizedTitle(item.title)));
+      if (!selectedMustDos.every((item) => isValidMustDoTitle(item.title) && Number.isInteger(item.duration_minutes) && item.duration_minutes >= 1 && item.duration_minutes <= 480)) {
+        throw new Error("Each must-do needs a title of 1–120 characters and a duration from 1 to 480 minutes.");
+      }
+      const lockedKeys = new Set(fixed.map((item) => normalizedTitle(item.title)));
+      const fixedMinutes = fixed.reduce((sum, item) => sum + timeToMinutes(item.end_time) - timeToMinutes(item.start_time), 0);
+      const unmatchedMustDos = selectedMustDos.filter((item) => !lockedKeys.has(normalizedTitle(item.title)));
+      const unmatchedMustDoMinutes = unmatchedMustDos.reduce((sum, item) => sum + item.duration_minutes, 0);
+      for (const required of selectedMustDos) {
+        const lock = fixed.find((item) => normalizedTitle(item.title) === normalizedTitle(required.title));
+        if (lock && timeToMinutes(lock.end_time) - timeToMinutes(lock.start_time) !== required.duration_minutes) {
+          throw new Error(`The locked duration for “${required.title}” differs from its must-do duration. Unlock it or adjust the duration.`);
+        }
+      }
+      if (unmatchedMustDoMinutes > selectedMinutes - fixedMinutes) {
+        throw new Error("Your must-dos take longer than the time left after locked activities. Shorten a duration or choose a longer block.");
+      }
       const ai = !quick && useAI;
-      const requestedMustDos = existing?.mustDos ?? mustDos;
-      const activities = ai
-        ? (await generatePlan({ startTime: selectedStart, endTime: selectedEnd, lockedActivities: fixed, excludedTitles: vetoes, previousTitles: previous, mode: "ai", dayType: selectedMode,
-          preferences: {energy,budget,place,must_dos: requestedMustDos}, personalization: storage.enabled ? {favorite_titles:favorites,avoided_titles:avoided} : undefined }, request.signal)).activities
-        : generateLocalPlan({
+      if (ai && !aiAvailable) throw new Error("AI needs a running API with an OpenAI key. Choose Curated for an instant plan.");
+      const requestedMustDos = selectedMustDos;
+      const result: { activities: Activity[]; source: PlanMode } = ai
+        ? await generatePlan({ startTime: selectedStart, endTime: selectedEnd, lockedActivities: fixed, excludedTitles: vetoes, previousTitles: previous, mode: "ai", dayType: selectedMode,
+          preferences: {energy,budget,place,must_dos: requestedMustDos}, personalization: storage.enabled ? {favorite_titles:favorites,avoided_titles:avoided} : undefined }, request.signal)
+        : { activities: generateLocalPlan({
           mode: selectedMode, startTime: selectedStart, endTime: selectedEnd, seed: Date.now() + Math.floor(Math.random() * 1000),
           lockedActivities: fixed, excludedTitles: vetoes, previousTitles: previous,
           mustDos: requestedMustDos, favoriteTitles: favorites, avoidedTitles: avoided, budget, energy, place,
-        });
+        }), source: "demo" };
+      const activities = result.activities;
       if (request.signal.aborted) return;
       const old = new Map(retained.map((item) => [itemKey(item), item]));
       const items: Item[] = activities.map((activity) => old.get(itemKey(activity)) ?? { ...activity, id: id(), locked: false, status: "pending" });
       setSession({
         id: existing?.id ?? id(), createdAt: existing?.createdAt ?? Date.now(),
-        mode: selectedMode, start: selectedStart, end: selectedEnd, source: ai ? "ai" : "curated", phase: "review",
-        items, priorities, mustDos: requestedMustDos, budget, energy, place, excludedTitles: vetoes, updatedAt: Date.now(),
+        mode: selectedMode, start: selectedStart, end: selectedEnd, phase: "review",
+        items, priorities: requestedMustDos.map((item) => item.title).join("\n"), mustDos: requestedMustDos, budget, energy, place, excludedTitles: vetoes, updatedAt: Date.now(),
+        source: result.source === "demo" ? "curated" : "ai",
       });
-      if (quick) { setMode(selectedMode); setStart(selectedStart); setEnd(selectedEnd); setUseAI(false); }
+      if (quick) { setMode(selectedMode); setStart(selectedStart); setEnd(selectedEnd); setUseAI(false); storage.setEngine("curated"); }
       setTab("plan");
     } catch (cause) {
       if (request.signal.aborted) return;
@@ -195,7 +243,7 @@ function Planner({account}: {account: Account}) {
     if (updated.phase === "complete") setHistory((current) => [updated, ...current.filter((entry) => entry.id !== updated.id)].slice(0, account.auth ? undefined : 20));
   }
   function swap(item: Item) {
-    if (!session || item.locked) return;
+    if (!session || item.locked || isRequiredActivity(item)) return;
     void buildPlan(session.items.filter((candidate) => candidate.id !== item.id), [item.title], [], session);
   }
   function regenerate() {
@@ -204,8 +252,39 @@ function Planner({account}: {account: Account}) {
   }
   function saveEdit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!editing?.title.trim() || !editing.description.trim()) return;
-    updateItem(editing.id, (item) => ({ ...item, title: editing.title.trim(), description: editing.description.trim(), locked: true }), Date.now());
+    if (!editing || !session) return;
+    if (!isValidMustDoTitle(editing.title) || !editing.description.trim()) {
+      setEditError("Enter a valid activity title and description.");
+      return;
+    }
+    const original = session.items.find((item) => item.id === editing.id);
+    if (!original) return;
+    const title = editing.title.trim();
+    const titleKey = normalizedTitle(title);
+    if (titleKey !== normalizedTitle(original.title) && (session.excludedTitles ?? []).some((excluded) => normalizedTitle(excluded) === titleKey)) {
+      setEditError("That title was already excluded from this plan. Choose a different title.");
+      return;
+    }
+    if (session.items.some((item) => item.id !== editing.id && normalizedTitle(item.title) === titleKey)) {
+      setEditError("Another activity already uses that title.");
+      return;
+    }
+    const updatedMustDos = restoreMustDos(session.mustDos, session.priorities).map((item) =>
+      normalizedTitle(item.title) === normalizedTitle(original.title) ? { ...item, title } : item);
+    if (new Set(updatedMustDos.map((item) => normalizedTitle(item.title))).size !== updatedMustDos.length) {
+      setEditError("Another must-do already uses that title.");
+      return;
+    }
+    setSession({
+      ...session,
+      items: session.items.map((item) => item.id === editing.id
+        ? { ...item, title, description: editing.description.trim(), locked: true } : item),
+      mustDos: updatedMustDos,
+      priorities: updatedMustDos.map((item) => item.title).join("\n"),
+      updatedAt: Date.now(),
+    });
+    setMustDos(updatedMustDos);
+    setEditError("");
     setEditing(null);
   }
   function saveFeedback(event: FormEvent<HTMLFormElement>) {
@@ -227,16 +306,16 @@ function Planner({account}: {account: Account}) {
     const suggested = suggestedTimes();
     setStart(suggested.start); setEnd(suggested.end);
     const defaults = storage.me?.profile.preferences;
-    setPriorities(defaults?.must_dos.map(item => item.title).join(", ") ?? ""); setMustDoDurations(Object.fromEntries((defaults?.must_dos ?? []).map(item => [item.title,item.duration_minutes])));
+    setMustDos(defaults?.must_dos ?? []);
     setPlace(defaults?.place ?? "anywhere"); if (defaults) {setMode(defaults.day_type);setBudget(defaults.budget);setEnergy(defaults.energy);} setFeedbackSkipped(false);
     setSession(null); setTab("plan"); setError(""); setEditing(null); setFocusOpen(false); setRescueMessage(""); setPreviousRescue(null);
-    setFit(0); setEnergyRating(0); setReuse(null); setUseAI(false);
+    setFit(0); setEnergyRating(0); setReuse(null);
   }
   function reopen(entry: Session) {
-    setFeedbackSkipped(false); setChanges(""); setFit(0); setEnergyRating(0); setReuse(null); setMustDoDurations(Object.fromEntries((entry.mustDos ?? []).map(item => [item.title,item.duration_minutes])));
+    setFeedbackSkipped(false); setChanges(""); setFit(0); setEnergyRating(0); setReuse(null); setMustDos(restoreMustDos(entry.mustDos, entry.priorities ?? ""));
     setSession(entry); setMode(entry.mode); setStart(entry.start); setEnd(entry.end);
-    setPriorities(entry.priorities ?? ""); setBudget(entry.budget ?? "free"); setEnergy(entry.energy ?? "low"); setPlace(entry.place ?? "anywhere");
-    setUseAI(entry.source === "ai");
+    setBudget(entry.budget ?? "free"); setEnergy(entry.energy ?? "low"); setPlace(entry.place ?? "anywhere");
+    setUseAI(entry.source === "ai"); storage.setEngine(entry.source === "ai" ? "ai" : "curated");
     setTab("plan"); setError(""); setFocusOpen(false); setRescueMessage(""); setPreviousRescue(null);
   }
   function startBlock() {
@@ -369,24 +448,33 @@ function Planner({account}: {account: Account}) {
             <label className="field-title">WHEN ARE YOU FREE?</label>
             <div className="time-fields"><label><span>From</span><input type="time" value={start} onChange={(event) => setStart(event.target.value)} required /></label><span>→</span><label><span>Until</span><input type="time" value={end} onChange={(event) => setEnd(event.target.value)} required /></label></div>
             <p className={"duration-note" + (!valid ? " invalid" : "")}>◷ &nbsp;{valid ? formatDuration(minutes) + " of time, all yours" : "Choose 30 minutes to 8 hours on the same day"}</p>
-            <label className="text-field"><span>{mode === "focus" ? "ANY MUST-DOS?" : mode === "errands" ? "ANY ERRANDS TO INCLUDE?" : "ANYTHING TO INCLUDE?"}</span><textarea rows={2} maxLength={486} placeholder={mode === "focus" ? "e.g. Study for exam, draft proposal" : mode === "errands" ? "e.g. Groceries, pick up package" : "e.g. Call Sam, read outside"} value={priorities} onChange={(event) => setPriorities(event.target.value)} /><small>Optional · up to four, separated by commas or new lines.</small></label>{mustDos.map(task => <label className="must-do-duration" key={task.title}><span>{task.title} · minutes</span><input aria-label={task.title+" duration in minutes"} type="number" required min={1} max={480} value={task.duration_minutes} onChange={event => setMustDoDurations(current => ({...current,[task.title]:Number(event.target.value)}))} /></label>)}
+            <div className="must-do-editor">
+              <div className="must-do-heading"><span className="field-title">WHAT MUST GET DONE?</span><button type="button" onClick={() => setMustDos((items) => [...items, { title: "", duration_minutes: 15 }])} disabled={mustDos.length >= 4}>+ Add a must-do</button></div>
+              {mustDos.length === 0 ? <p className="must-do-empty">Add up to four required activities. Each starts at 15 minutes; adjust the time for each one.</p> : <div className="must-do-list">{mustDos.map((item, index) => <div className="must-do-row" key={index}>
+                <label><span>Activity {index + 1}</span><input type="text" aria-label={`Must-do ${index + 1}`} maxLength={120} placeholder={mode === "errands" ? "e.g. Pick up package" : mode === "focus" ? "e.g. Draft the proposal" : "e.g. Call Sam"} value={item.title} onChange={(event) => setMustDos((items) => items.map((current, currentIndex) => currentIndex === index ? { ...current, title: event.target.value } : current))} /></label>
+                <label className="must-do-duration"><span>Minutes</span><input type="number" aria-label={`Duration for must-do ${index + 1} in minutes`} min={1} max={480} step={1} value={Number.isFinite(item.duration_minutes) ? item.duration_minutes : ""} onChange={(event) => setMustDos((items) => items.map((current, currentIndex) => currentIndex === index ? { ...current, duration_minutes: event.target.value === "" ? Number.NaN : Number(event.target.value) } : current))} /></label>
+                <button className="must-do-remove" type="button" aria-label={`Remove must-do ${index + 1}`} onClick={() => setMustDos((items) => items.filter((_, currentIndex) => currentIndex !== index))}>×</button>
+              </div>)}</div>}
+              {!mustDosValid && <p className="must-do-note invalid">Add a title of 1–120 characters and a whole duration from 1 to 480 minutes for each must-do.</p>}
+              {mustDosValid && !mustDosFit && <p className="must-do-note invalid">Your must-dos need more time than this block. Shorten a duration or choose a longer block.</p>}
+            </div>
             <details className="personal-details"><summary>More preferences <span>⌄</span></summary><div className="preference"><span className="field-title">ENERGY RIGHT NOW</span><div className="segmented">{(["low", "medium", "high"] as Energy[]).map((value) => <button type="button" key={value} className={energy === value ? "selected" : ""} onClick={() => setEnergy(value)}>{value}</button>)}</div></div><div className="preference"><span className="field-title">BUDGET</span><div className="segmented">{(["free", "low", "flexible"] as Budget[]).map((value) => <button type="button" key={value} className={budget === value ? "selected" : ""} onClick={() => setBudget(value)}>{value === "low" ? "under $25" : value}</button>)}</div></div><div className="preference"><span className="field-title">WHERE?</span><div className="segmented">{(["anywhere", "home", "outside"] as Place[]).map((value) => <button type="button" key={value} className={place === value ? "selected" : ""} onClick={() => setPlace(value)}>{value}</button>)}</div></div></details>
-            <div className="preference"><span className="field-title">IDEA SOURCE</span><div className="source-options"><button type="button" className={!useAI ? "selected" : ""} aria-pressed={!useAI} onClick={() => setUseAI(false)}><span>✳</span><strong>Curated</strong><small>Works right away</small></button><button type="button" className={useAI ? "selected" : ""} aria-pressed={useAI} onClick={() => setUseAI(true)}><span>✦</span><strong>AI ideas</strong><small>{aiAvailable ? "Uses your preferences" : "Requires available AI service"}</small></button></div></div>
+            <div className="preference"><span className="field-title">PLAN ENGINE</span><div className="source-options" role="group" aria-label="Choose plan engine"><button type="button" className={!useAI ? "selected" : ""} aria-pressed={!useAI} onClick={() => { setUseAI(false); storage.setEngine("curated"); }}><span>✳</span><strong>Curated</strong><small>Works without an API key</small></button><button type="button" className={useAI ? "selected" : ""} aria-pressed={useAI} disabled={!aiAvailable} onClick={() => { setUseAI(true); storage.setEngine("ai"); }}><span>✦</span><strong>AI ideas</strong><small>{aiAvailable ? "Uses your day type and preferences" : "Needs a running API and OpenAI key"}</small></button></div>{!aiAvailable && <p className="source-note" role="status">AI is unavailable until the API is running with OPENAI_API_KEY. Curated plans work on this device.</p>}</div>
             {error && <p className="error" role="alert">{error}</p>}
-            <button className="button dark generate" type="submit" disabled={!valid || working}>{working ? "Making your plan…" : "Make my plan"} <span>→</span></button>
+            <button className="button dark generate" type="submit" disabled={!canCreatePlan || working}>{working ? "Making your plan…" : "Make my plan"} <span>→</span></button>
             <p className="privacy-note">♙ &nbsp;{account.auth ? "Plans save to your account." : "Your guest plans stay on this device."}</p>
           </form>
           <div className="side-quote"><span>“</span><p>Less time deciding.<br />More time actually doing.</p></div>
         </aside>
       </div> : <div className="session-view animate-in">
         <div className="session-top"><button type="button" className="back-link" onClick={newPlan}>← &nbsp; New plan</button><span>{new Date(session.createdAt).toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" })}</span></div>
-        <div className="session-heading"><div><p className="eyebrow">YOUR DAY, YOUR WAY</p><h1>{session.phase === "complete" ? "A day well spent" : session.phase === "running" ? "You’re in motion" : "Here’s your plan"}<span>.</span></h1><p>{session.phase === "review" ? "Make it feel right, then start when you’re ready." : session.phase === "running" ? "One thing at a time. You’ve got this." : "Take a breath and see what you made happen."}</p></div><div className={"session-mode tone-" + modeInfo(session.mode).tone}><span>{modeInfo(session.mode).symbol}</span><div><strong>{modeInfo(session.mode).name}</strong><small>{formatTime(session.start)} – {formatTime(session.end)}</small></div></div></div>
+        <div className="session-heading"><div><p className="eyebrow">YOUR DAY, YOUR WAY</p><h1>{session.phase === "complete" ? "A day well spent" : session.phase === "running" ? "You’re in motion" : "Here’s your plan"}<span>.</span></h1><p>{session.phase === "review" ? "Make it feel right, then start when you’re ready." : session.phase === "running" ? "One thing at a time. You’ve got this." : "Take a breath and see what you made happen."}</p></div><div className={"session-mode tone-" + modeInfo(session.mode).tone}><span>{modeInfo(session.mode).symbol}</span><div><strong>{modeInfo(session.mode).name}</strong><small>{formatTime(session.start)} – {formatTime(session.end)} · {session.source === "ai" ? "AI" : "Curated"}</small></div></div></div>
         <div className="session-layout">
           <section className="timeline-panel" aria-labelledby="timeline-title"><div className="panel-heading"><div><small>THE FLOW</small><h2 id="timeline-title">Your timeline</h2></div><span>{formatDuration(timeToMinutes(session.end) - timeToMinutes(session.start))}</span></div>
             <div className="timeline">{session.items.map((item, index) => <article className={"activity-row" + (item.status === "pending" ? "" : " is-" + item.status)} key={item.id}>
               <div className="activity-time"><time dateTime={item.start_time}>{formatTime(item.start_time)}</time><i /></div>
               <div className="activity-card"><div className="activity-meta"><span className={"activity-number tone-" + modeInfo(session.mode).tone}>{String(index + 1).padStart(2, "0")}</span><span>{formatDuration(timeToMinutes(item.end_time) - timeToMinutes(item.start_time))}</span></div><h3>{item.title}</h3><p>{item.description}</p>
-                {session.phase === "review" ? <div className="activity-actions"><button type="button" onClick={() => updateItem(item.id, (current) => ({ ...current, locked: !current.locked }), Date.now())}>{item.locked ? "▣ Locked" : "◇ Lock"}</button><button type="button" onClick={() => setEditing({ id: item.id, title: item.title, description: item.description })}>✎ Edit</button><button type="button" disabled={item.locked || working} onClick={() => swap(item)}>↻ Swap</button></div> : <div className="activity-actions"><button type="button" className={item.status === "done" ? "selected-action" : ""} onClick={() => updateItem(item.id, (current) => ({ ...current, status: current.status === "done" ? "pending" : "done" }), Date.now())}>✓ {item.status === "done" ? "Done" : "Mark done"}</button><button type="button" className={item.status === "skipped" ? "selected-action" : ""} onClick={() => updateItem(item.id, (current) => ({ ...current, status: current.status === "skipped" ? "pending" : "skipped" }), Date.now())}>{item.status === "skipped" ? "Skipped" : "Skip"}</button>{session.phase === "running" && active?.id === item.id && session.items.filter((candidate) => candidate.status === "pending").length > 1 && <button type="button" onClick={() => moveLater(item.id)}>↪ Move later</button>}</div>}
+                {session.phase === "review" ? <div className="activity-actions"><button type="button" onClick={() => updateItem(item.id, (current) => ({ ...current, locked: !current.locked }), Date.now())}>{item.locked ? "▣ Locked" : "◇ Lock"}</button><button type="button" onClick={() => { setEditError(""); setEditing({ id: item.id, title: item.title, description: item.description }); }}>✎ Edit</button><button type="button" disabled={item.locked || isRequiredActivity(item) || working} onClick={() => swap(item)}>↻ Swap</button></div> : <div className="activity-actions"><button type="button" className={item.status === "done" ? "selected-action" : ""} onClick={() => updateItem(item.id, (current) => ({ ...current, status: current.status === "done" ? "pending" : "done" }), Date.now())}>✓ {item.status === "done" ? "Done" : "Mark done"}</button><button type="button" className={item.status === "skipped" ? "selected-action" : ""} onClick={() => updateItem(item.id, (current) => ({ ...current, status: current.status === "skipped" ? "pending" : "skipped" }), Date.now())}>{item.status === "skipped" ? "Skipped" : "Skip"}</button>{session.phase === "running" && active?.id === item.id && session.items.filter((candidate) => candidate.status === "pending").length > 1 && <button type="button" onClick={() => moveLater(item.id)}>↪ Move later</button>}</div>}
               </div>
             </article>)}<div className="timeline-end"><time dateTime={session.end}>{formatTime(session.end)}</time><span>End of your block</span></div></div>
             {error && <p className="error" role="alert">{error}</p>}
@@ -404,7 +492,7 @@ function Planner({account}: {account: Account}) {
       </div>}
     </main>
     <footer><strong>autopilot<span>.</span></strong><span>Less deciding. More living.</span><span>Made for the in-between moments.</span></footer>
-    {editing && <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setEditing(null); }}><form className="edit-modal" role="dialog" aria-modal="true" aria-labelledby="edit-title" onSubmit={saveEdit}><div className="modal-head"><div><small>MAKE IT YOURS</small><h2 id="edit-title">Edit activity</h2></div><button type="button" aria-label="Close editor" onClick={() => setEditing(null)}>×</button></div><label><span>Activity</span><input autoFocus maxLength={80} required value={editing.title} onChange={(event) => setEditing({ ...editing, title: event.target.value })} /></label><label><span>Details</span><textarea rows={3} maxLength={180} required value={editing.description} onChange={(event) => setEditing({ ...editing, description: event.target.value })} /></label><p>Your edited activity will stay locked in this plan.</p><div className="modal-actions"><button className="button light" type="button" onClick={() => setEditing(null)}>Cancel</button><button className="button dark" type="submit">Save changes ✓</button></div></form></div>}
+    {editing && <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setEditing(null); }}><form className="edit-modal" role="dialog" aria-modal="true" aria-labelledby="edit-title" onSubmit={saveEdit}><div className="modal-head"><div><small>MAKE IT YOURS</small><h2 id="edit-title">Edit activity</h2></div><button type="button" aria-label="Close editor" onClick={() => setEditing(null)}>×</button></div><label><span>Activity</span><input autoFocus maxLength={120} required value={editing.title} onChange={(event) => setEditing({ ...editing, title: event.target.value })} /></label><label><span>Details</span><textarea rows={3} maxLength={2000} required value={editing.description} onChange={(event) => setEditing({ ...editing, description: event.target.value })} /></label><p>Your edited activity will stay locked in this plan.</p>{editError && <p className="error" role="alert">{editError}</p>}<div className="modal-actions"><button className="button light" type="button" onClick={() => setEditing(null)}>Cancel</button><button className="button dark" type="submit">Save changes ✓</button></div></form></div>}
     {focusOpen && session?.phase === "running" && <div className="focus-overlay" ref={focusOverlayRef} role="dialog" aria-modal="true" aria-labelledby="focus-title"><button className="focus-close" type="button" autoFocus aria-label="Close focus view" onClick={() => setFocusOpen(false)}>×</button><div className="focus-content"><div className="focus-mark">✳</div><p className="eyebrow">ONE THING AT A TIME</p>{active ? <><h2 id="focus-title">{active.title}</h2><p className="focus-description">{active.description}</p><div className="focus-clock" aria-live="off">{remainingLabel}</div><p className="focus-status">{remainingMs === 0 ? "Ready for the next step?" : session.timerStartedAt ? "You can pause whenever you need." : "Take your time. The timer is paused."}</p><div className="focus-actions"><button className="button dark" type="button" onClick={() => updateItem(active.id, (item) => ({ ...item, status: "done" }), Date.now())}>Done, next →</button><button className="button light" type="button" onClick={toggleTimer}>{session.timerStartedAt ? "Pause" : "Resume"}</button></div><div className="focus-secondary">{session.items.filter((item) => item.status === "pending").length > 1 && <button type="button" onClick={() => moveLater(active.id)}>Move later</button>}<button type="button" onClick={() => updateItem(active.id, (item) => ({ ...item, status: "skipped" }), Date.now())}>Skip this</button></div></> : <><h2 id="focus-title">You made it through.</h2><p className="focus-description">Every step counts, even the ones you changed.</p><button className="button dark" type="button" onClick={finishBlock}>Finish this block →</button></>}<span className="focus-progress">{handled} of {session.items.length} activities handled</span></div></div>}
   </div>;
 }

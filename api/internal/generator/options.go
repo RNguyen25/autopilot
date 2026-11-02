@@ -35,8 +35,8 @@ type PlanOptions struct {
 	Personalization Personalization `json:"personalization"`
 }
 
-// NormalizeOptions defaults only omitted choices and rejects oversized data
-// before it can be forwarded to a provider.
+// NormalizeOptions supplies documented defaults for omitted choices and
+// rejects oversized data before it can be forwarded to a provider.
 func NormalizeOptions(options PlanOptions) (PlanOptions, error) {
 	if options.DayType == "" {
 		options.DayType = "lazy"
@@ -45,9 +45,19 @@ func NormalizeOptions(options PlanOptions) (PlanOptions, error) {
 		return options, errors.New("day_type must be lazy, focus, recovery, social, errands, or active.")
 	}
 	p := options.Preferences
+	if p.Energy == "" {
+		p.Energy = "low"
+	}
+	if p.Budget == "" {
+		p.Budget = "free"
+	}
+	if p.Place == "" {
+		p.Place = "anywhere"
+	}
 	if !oneOf(p.Energy, "", "low", "medium", "high") || !oneOf(p.Budget, "", "free", "low", "flexible") || !oneOf(p.Place, "", "anywhere", "home", "outside") {
 		return options, errors.New("preferences must use energy low/medium/high, budget free/low/flexible, and place anywhere/home/outside.")
 	}
+	options.Preferences = p
 	if len(p.MustDos) > 4 {
 		return options, errors.New("Supply at most four must-dos.")
 	}
@@ -97,6 +107,9 @@ func oneOf(value string, choices ...string) bool {
 
 // SameTitle uses the same normalization as hard-veto enforcement.
 func SameTitle(a, b string) bool { return titleKey(a) == titleKey(b) }
+
+// NormalizeTitle returns the canonical form used when matching plan titles.
+func NormalizeTitle(title string) string { return titleKey(title) }
 
 type configured struct {
 	Generator

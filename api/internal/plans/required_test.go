@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -111,7 +112,6 @@ func TestImpossibleOrConflictingMustDosFailBeforeProvider(t *testing.T) {
 		{"fragmented", `{"start_time":"10:00","end_time":"11:00","locked_activities":[{"title":"Fixed","description":"Keep","start_time":"10:20","end_time":"10:40"}],"preferences":{"must_dos":[{"title":"Task","duration_minutes":30}]}}`},
 		{"veto", `{"start_time":"10:00","end_time":"10:30","excluded_titles":["TASK!"],"preferences":{"must_dos":[{"title":"Task","duration_minutes":10}]}}`},
 		{"locked duration mismatch", `{"start_time":"10:00","end_time":"11:00","locked_activities":[{"title":"Task","description":"Keep","start_time":"10:00","end_time":"10:20"}],"preferences":{"must_dos":[{"title":"Task","duration_minutes":15}]}}`},
-		{"locked exact title mismatch", `{"start_time":"10:00","end_time":"11:00","locked_activities":[{"title":"TASK!","description":"Keep","start_time":"10:00","end_time":"10:15"}],"preferences":{"must_dos":[{"title":"Task","duration_minutes":15}]}}`},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			g := &testGenerator{}
@@ -120,6 +120,34 @@ func TestImpossibleOrConflictingMustDosFailBeforeProvider(t *testing.T) {
 				t.Fatal("provider called for impossible input")
 			}
 		})
+	}
+}
+
+func TestNormalizedLockedMustDoMatchKeepsLockedTitleAndExactDuration(t *testing.T) {
+	g := &testGenerator{}
+	input := generateRequest{
+		StartTime: "10:00", EndTime: "11:00", Mode: "demo",
+		LockedActivities: []activity{{Title: "  Finish the draft!  ", Description: "Preserve the saved text.", StartTime: "10:00", EndTime: "10:15"}},
+		Preferences:      generator.Preferences{MustDos: []generator.MustDo{{Title: "Finish the draft", DurationMinutes: 15}}},
+	}
+	raw, _ := json.Marshal(input)
+	rr := post(t, NewHandler(Options{Local: g}), string(raw))
+	if rr.Code != http.StatusOK {
+		t.Fatalf("status = %d, body: %s", rr.Code, rr.Body.String())
+	}
+	result := decodePlan(t, rr.Body.Bytes())
+	assertCoverage(t, result.Activities, "10:00", "11:00")
+	count := 0
+	for _, item := range result.Activities {
+		if generator.SameTitle(item.Title, "Finish the draft") {
+			count++
+			if item.Title != "  Finish the draft!  " || item.Description != "Preserve the saved text." || item.StartTime != "10:00" || item.EndTime != "10:15" {
+				t.Fatalf("matching lock did not win title/text/time: %+v", item)
+			}
+		}
+	}
+	if count != 1 || len(g.calls) != 1 || !slices.Contains(g.calls[0].excluded, "Finish the draft") {
+		t.Fatalf("normalized must-do lock duplicated or was not vetoed for generation: count=%d calls=%+v", count, g.calls)
 	}
 }
 

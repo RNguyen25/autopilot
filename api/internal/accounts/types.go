@@ -8,7 +8,10 @@ import (
 	"regexp"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
+
+	"autopilot/api/internal/generator"
 )
 
 type MustDo struct {
@@ -106,6 +109,9 @@ func validText(s string, min, max int) bool {
 	n := utf8.RuneCountInString(strings.TrimSpace(s))
 	return n >= min && utf8.RuneCountInString(s) <= max && !strings.ContainsRune(s, '\x00')
 }
+func validTitle(s string, min, max int) bool {
+	return validText(s, min, max) && !strings.ContainsFunc(s, unicode.IsControl)
+}
 func validDay(s string) bool {
 	return oneOf(s, "lazy", "focus", "recovery", "social", "errands", "active")
 }
@@ -113,10 +119,17 @@ func validMustDos(ds []MustDo) bool {
 	if len(ds) > 4 {
 		return false
 	}
+	seen := make([]string, 0, len(ds))
 	for _, d := range ds {
-		if !validText(d.Title, 1, 120) || d.DurationMinutes < 1 || d.DurationMinutes > 480 {
+		if !validTitle(d.Title, 1, 120) || generator.SameTitle(d.Title, "") || d.DurationMinutes < 1 || d.DurationMinutes > 480 {
 			return false
 		}
+		for _, prior := range seen {
+			if generator.SameTitle(d.Title, prior) {
+				return false
+			}
+		}
+		seen = append(seen, d.Title)
 	}
 	return true
 }
@@ -140,7 +153,7 @@ func (s Session) validate(outerID string) error {
 	for _, it := range s.Items {
 		x, ok := minutes(it.StartTime)
 		y, ok2 := minutes(it.EndTime)
-		if !validText(it.ID, 1, 120) || ids[it.ID] || !validText(it.Title, 1, 120) || !validText(it.Description, 1, 2000) || !ok || !ok2 || x != cursor || y <= x || y > end || it.Locked == nil || !oneOf(it.Status, "pending", "done", "skipped") {
+		if !validText(it.ID, 1, 120) || ids[it.ID] || !validTitle(it.Title, 1, 120) || !validText(it.Description, 1, 2000) || !ok || !ok2 || x != cursor || y <= x || y > end || it.Locked == nil || !oneOf(it.Status, "pending", "done", "skipped") {
 			return bad
 		}
 		ids[it.ID] = true
@@ -150,7 +163,7 @@ func (s Session) validate(outerID string) error {
 		return bad
 	}
 	for _, title := range s.ExcludedTitles {
-		if !validText(title, 1, 120) {
+		if !validTitle(title, 1, 120) {
 			return bad
 		}
 	}

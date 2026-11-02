@@ -1,6 +1,6 @@
 import type { MustDo } from "./product-types";
 import type { Activity } from "./plans";
-import { minutesToTime, timeToMinutes } from "./local-planner";
+import { minutesToTime, normalizeActivityTitle, timeToMinutes } from "./local-planner";
 
 export type ReflowItem = Activity & {
   id: string;
@@ -8,7 +8,7 @@ export type ReflowItem = Activity & {
   status: "pending" | "done" | "skipped";
 };
 
-const normalized = (value: string) => value.trim().toLocaleLowerCase();
+const normalized = normalizeActivityTitle;
 
 /** Fit unfinished activities into a shorter block without losing completed work or must-dos. */
 export function fitRemaining<T extends ReflowItem>(
@@ -24,9 +24,11 @@ export function fitRemaining<T extends ReflowItem>(
   const mustDo = new Set(priorities.map(normalized));
   const essential = (item: T) => item.locked || mustDo.has(normalized(item.title));
   const exact = new Map((mustDos ?? []).map(item => [normalized(item.title),item.duration_minutes]));
-  const requiredMinutes = pending.reduce((sum,item) => sum+(exact.get(normalized(item.title)) ?? (item.locked ? timeToMinutes(item.end_time)-timeToMinutes(item.start_time) : 0)),0);
+  const originalDuration = (item: T) => timeToMinutes(item.end_time)-timeToMinutes(item.start_time);
+  const fixedDuration = (item: T) => exact.get(normalized(item.title)) ?? (essential(item) ? originalDuration(item) : undefined);
+  const requiredMinutes = pending.reduce((sum,item) => sum+(fixedDuration(item) ?? 0),0);
   if (requiredMinutes > minutes) throw new Error("That is too short for your must-do durations and locked activities. Choose more time or finish one first.");
-  const capacity = Math.floor((minutes-requiredMinutes)/10)+pending.filter(item => exact.has(normalized(item.title)) || item.locked).length;
+  const capacity = Math.floor((minutes-requiredMinutes)/10)+pending.filter(item => fixedDuration(item) !== undefined).length;
   if (pending.filter(essential).length > capacity) {
     throw new Error("That is too short for your must-dos. Choose more time or finish one first.");
   }
@@ -56,10 +58,8 @@ export function fitRemaining<T extends ReflowItem>(
   });
   if (cursor + minutes > 1439) throw new Error("This plan would run past midnight. Choose a shorter time.");
 
-  const fixedDuration = (item: T) => exact.get(normalized(item.title)) ?? (item.locked ? timeToMinutes(item.end_time)-timeToMinutes(item.start_time) : undefined);
   const flexibleCount = kept.filter(item => fixedDuration(item) === undefined).length;
   const spare = minutes-kept.reduce((sum,item) => sum+(fixedDuration(item) ?? 0),0);
-  if (!flexibleCount && spare > 0) throw new Error("Your fixed activities use less than this time. Choose their exact combined duration or unlock an activity.");
   const base = flexibleCount ? Math.floor(spare/flexibleCount) : 0;
   const extra = flexibleCount ? spare%flexibleCount : 0;
   let flexibleIndex = 0;

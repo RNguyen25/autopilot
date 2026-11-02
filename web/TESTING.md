@@ -11,6 +11,8 @@ E2E_AUTH=1 NEXT_PUBLIC_SUPABASE_URL=https://phase2-auth.supabase.co npm run test
 
 Without `E2E_AUTH=1`, account scenarios are explicitly skipped. The Playwright config starts the production frontend on isolated port 3003. Set `E2E_REAL_API=1` (with Go on PATH) to also start the local demo API and exercise the real API smoke test. Install Chromium with `npx playwright install chromium` if needed. After testing, rebuild with your intended public configuration or with both Supabase variables empty for guest-only use.
 
+For different ports, set `E2E_WEB_PORT` and `E2E_API_PORT`; build with the matching `NEXT_PUBLIC_API_URL`. Use `CI=1` to require fresh test servers rather than reuse an existing process.
+
 Mocked scenarios validate browser isolation and save handling. They do not replace live verification of email delivery, project URL allowlists, JWT verification, row policies, or database migrations.
 
 Adaptive “Fit the rest” blocks may be as short as 15 minutes. Their full duration, including completed activities, must remain between 15 minutes and eight hours and must end before midnight. New plans still start at 30 minutes.
