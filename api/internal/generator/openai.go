@@ -29,6 +29,14 @@ type OpenAI struct {
 }
 
 func (g OpenAI) Generate(ctx context.Context, minutes int, excluded []string) ([]Activity, error) {
+	return g.GenerateWithOptions(ctx, minutes, excluded, PlanOptions{})
+}
+
+func (g OpenAI) GenerateWithOptions(ctx context.Context, minutes int, excluded []string, options PlanOptions) ([]Activity, error) {
+	options, optionsErr := NormalizeOptions(options)
+	if optionsErr != nil {
+		return nil, optionsErr
+	}
 	if minutes < 1 {
 		return nil, errors.New("the free block must be at least one minute")
 	}
@@ -43,10 +51,10 @@ func (g OpenAI) Generate(ctx context.Context, minutes int, excluded []string) ([
 	body, err := json.Marshal(map[string]any{
 		"model":        model,
 		"store":        false,
-		"instructions": instructions,
-		"input":        buildInput(minutes, excluded),
+		"instructions": buildInstructionsFor(options),
+		"input":        buildInputWithOptions(minutes, excluded, options),
 		"text": map[string]any{"format": map[string]any{
-			"type": "json_schema", "name": "lazy_schedule", "strict": true, "schema": planSchema,
+			"type": "json_schema", "name": "autopilot_schedule", "strict": true, "schema": planSchema,
 		}},
 	})
 	if err != nil {
@@ -69,7 +77,7 @@ func (g OpenAI) Generate(ctx context.Context, minutes int, excluded []string) ([
 		return nil, requestError(err)
 	}
 	if resp.StatusCode != http.StatusOK {
-		return nil, statusError(resp.StatusCode, resp.Status, payload, model)
+		return nil, statusError(resp.StatusCode, payload)
 	}
 	drafts, err := readPlan(payload)
 	if err != nil {
@@ -99,11 +107,10 @@ func requestError(err error) error {
 }
 
 // statusError explains a non-200 reply without echoing credentials back.
-func statusError(code int, status string, payload []byte, model string) error {
+func statusError(code int, payload []byte) error {
 	var reply struct {
 		Error struct {
-			Message string `json:"message"`
-			Code    string `json:"code"`
+			Code string `json:"code"`
 		} `json:"error"`
 	}
 	_ = json.Unmarshal(payload, &reply)
@@ -111,32 +118,23 @@ func statusError(code int, status string, payload []byte, model string) error {
 	case code == http.StatusUnauthorized:
 		return errors.New("OpenAI rejected the API key; check OPENAI_API_KEY on the API server")
 	case code == http.StatusForbidden:
-		return fmt.Errorf("OpenAI denied access (%s); check the project's model access", status)
+		return errors.New("OpenAI denied access; check the project's model access")
 	case code == http.StatusNotFound:
-		return fmt.Errorf("OpenAI model %q is not available; check OPENAI_MODEL", model)
+		return errors.New("OpenAI model is not available; check OPENAI_MODEL")
 	case code == http.StatusTooManyRequests && reply.Error.Code == "insufficient_quota":
 		return errors.New("OpenAI quota is used up; check the account's billing")
 	case code == http.StatusTooManyRequests:
 		return errors.New("OpenAI is rate limiting requests; wait a moment and try again")
 	case code >= 500:
-		return fmt.Errorf("OpenAI is unavailable (%s); try again shortly", status)
+		return fmt.Errorf("OpenAI is unavailable (%d %s); try again shortly", code, http.StatusText(code))
 	}
-	if message := strings.TrimSpace(reply.Error.Message); message != "" {
-		if runes := []rune(message); len(runes) > 200 {
-			message = string(runes[:200]) + "…"
-		}
-		return fmt.Errorf("OpenAI rejected the request (%s): %s", status, message)
-	}
-	return fmt.Errorf("OpenAI rejected the request (%s)", status)
+	return fmt.Errorf("OpenAI rejected the request (%d); check the API server configuration", code)
 }
 
 // readPlan extracts the structured plan from a Responses API reply.
 func readPlan(payload []byte) ([]Activity, error) {
 	var reply struct {
 		Status string `json:"status"`
-		Error  *struct {
-			Message string `json:"message"`
-		} `json:"error"`
 		Output []struct {
 			Content []struct {
 				Type string `json:"type"`
@@ -152,12 +150,9 @@ func readPlan(payload []byte) ([]Activity, error) {
 	case "incomplete":
 		return nil, errors.New("AI response was cut off before the plan was finished; try again")
 	case "failed":
-		if reply.Error != nil && reply.Error.Message != "" {
-			return nil, fmt.Errorf("AI generation failed: %s", reply.Error.Message)
-		}
 		return nil, errors.New("AI generation failed; try again")
 	default:
-		return nil, fmt.Errorf("AI generation did not complete (status %q); try again", reply.Status)
+		return nil, errors.New("AI generation did not complete; try again")
 	}
 	for _, output := range reply.Output {
 		for _, content := range output.Content {

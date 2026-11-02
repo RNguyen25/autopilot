@@ -1,25 +1,60 @@
 # Autopilot
 
-Make a plan for a same-day block of free time. Choose Lazy day, Goal grind, Recovery, Social, Errand blitz, or Active recovery, then review a schedule that fills the block. The curated planner works in the browser without an API. Lazy day can also use AI when the Go API has an OpenAI key.
+Make a plan for a same-day block of free time. Choose Lazy day, Goal grind, Recovery, Social, Errand blitz, or Active recovery, then review a schedule that fills the block. Curated planning works in the browser without an API. All six day types also support AI when the Go API already has provider credentials.
 
-## Run locally
+## Open the website
 
-Use Node.js 24 and npm. Start the frontend:
+**Website already running? [Open Autopilot](http://127.0.0.1:3000).**
+
+Autopilot runs on your computer. Start it using the steps below before opening that link. The GitHub repository contains the code; it is not a hosted version of the website.
+
+### First time
+
+1. Install **Node.js 24** from [nodejs.org](https://nodejs.org/). It includes npm. For accounts and cloud saving, also install **Go 1.24 or newer** from [go.dev](https://go.dev/dl/).
+2. On this GitHub page, choose **Code → Download ZIP**, then unzip it. You can also clone the repository with Git.
+3. Open the extracted repository folder. It contains this README and the `web` and `api` folders.
+4. On **Mac**, double-click **[Open Autopilot.command](Open%20Autopilot.command)** in Finder. It installs the website dependencies if needed, starts the available services, and opens the website automatically. Keep its Terminal window open.
+
+If macOS reports a permission error, open Terminal in the repository folder and run `bash "Open Autopilot.command"`. If startup stops after displaying an upgrade reminder, run the launcher again.
+
+### Next time on Mac
+
+Double-click **Open Autopilot.command** in the repository folder. Bookmark **http://127.0.0.1:3000** for quick access while the app is running. Press **Control-C** in the launcher's Terminal window when you want to stop it.
+
+### Windows, Linux, or manual startup
+
+Open a terminal in the repository folder and run:
 
 ```sh
 cd web
 npm ci
-npm run dev
+npm run dev -- --hostname 127.0.0.1 --port 3000
 ```
 
-Open [localhost:3000](http://localhost:3000). Curated plans work immediately. For optional AI plans, also use Go 1.24 or newer and start the API in a separate terminal:
+Wait for **Ready**, then open **[Autopilot](http://127.0.0.1:3000)**. On later visits, run the same commands with `npm ci` omitted. Leave the terminal open; **Control-C** stops the website.
+
+For accounts and cloud saving, open a second terminal in the repository folder, export the Supabase settings described below, then run:
 
 ```sh
 cd api
-OPENAI_API_KEY=your_key_here go run .
+go run .
 ```
 
-The API listens on port 8080 by default. Keep the key in the API process environment; the frontend never needs it.
+The API uses port **8080**. Curated planning works immediately without an account, API, or AI credentials. Use the same browser and **127.0.0.1** address to keep access to your guest plans; `localhost` has separate browser storage.
+
+If the website says **connection refused**, start the launcher or run the commands above. If port 3000 is in use, check whether Autopilot is already open before starting another copy.
+
+## Accounts and cloud saving
+
+1. Create a [Supabase](https://supabase.com/) project and apply the SQL files in [supabase/migrations](supabase/migrations) in filename order using its SQL Editor.
+2. Copy `web/.env.example` to `web/.env.local` and set `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` using the project's **Connect / API keys** settings.
+3. Copy `api/.env.example` to `api/.env.local` and set the matching `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY`. The Mac launcher loads `api/.env`, then `.env.local` overrides. For manual startup, export these values in the API terminal; Go does not load `.env` files itself.
+4. In Supabase **Authentication → URL Configuration**, set the **Site URL** to `http://127.0.0.1:3000` and allow that address as an authentication redirect. Add your deployed website's exact origin when you host it.
+5. Restart the website and API after changing configuration. Open **Account** to sign up, confirm your email, and sign in.
+
+Use only the publishable key in the frontend. Keep configuration files out of Git. Each account's profile, plans, and check-ins are protected by row-level security. Guest plans stay separate; importing them requires an explicit choice.
+
+Profile defaults and feedback can guide later plans. Account controls let you review the suggestions, turn personalization off, or clear learned suggestions while keeping saved plans and check-ins. AI generation supports all six existing day types when the server already has provider credentials; provider setup is separate from local curated planning.
 
 ## Try it
 
@@ -31,7 +66,7 @@ The API listens on port 8080 by default. Keep the key in the API process environ
 6. Reopen saved blocks from **Your days**, see simple completion and favorite-mode insights, and use **Share this plan** to send or copy a readable plan.
 7. Open **Reset** for a guided meditation, sleep wind-down, focus session, or five-senses stress reset. Pick a duration, then pause or end at any time. Opening Reset from a running plan pauses that plan's timer. A focus session can use your current activity as its intention.
 
-The current plan and up to 20 earlier blocks are saved in this browser's local storage. Starting a new plan keeps the previous one in **Your days**, including drafts. Feedback from well-fitting completed blocks influences later curated suggestions on the same device. Reset sessions and recent completion counts are also saved on this device; a running Reset timer continues if you leave its tab. The app includes an installable web manifest and phone icons; installation is optional and requires a supported browser and a secure origin (or localhost). Browser reminders work only while the page is open. There are no accounts, automatic cross-device sync, or closed-app push reminders yet; those need an online service. See [ROADMAP.md](ROADMAP.md).
+Guest plans stay in this browser's local storage, including the current plan and up to 20 earlier blocks. Signed-in plans, profile defaults, and submitted check-ins sync through Supabase; guest plans are imported only when you choose to import them. Starting a new plan keeps the previous one in **Your days**, including drafts. Personalization uses saved preferences and feedback when enabled. Reset sessions and recent completion counts remain on this device; a running Reset timer continues if you leave its tab. The app includes an installable web manifest and phone icons; installation is optional and requires a supported browser and a secure origin (or localhost). Browser reminders work while the page is open; closed-app push reminders are not included. See [ROADMAP.md](ROADMAP.md).
 
 ## Configuration
 

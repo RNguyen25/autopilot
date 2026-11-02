@@ -1,6 +1,7 @@
 package generator
 
-// catalog is the set of low-preparation Lazy-mode activities that grounds generation.
+// catalog is the default set of low-preparation Lazy activities. Other day
+// types and explicit preferences use day_catalog.go.
 // DurationMinutes is a typical length used as a relative weight, not a fixed
 // duration. The local generator draws from the catalog directly, and the OpenAI
 // prompt lists it as examples.

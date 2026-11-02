@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"autopilot/api/internal/accounts"
 	"autopilot/api/internal/generator"
 	"autopilot/api/internal/plans"
 )
@@ -35,9 +36,20 @@ func main() {
 	if options.AI != nil {
 		defaultSource = "ai"
 	}
+	accountHandler := accounts.NewHandler(accounts.Options{
+		SupabaseURL: os.Getenv("SUPABASE_URL"), PublishableKey: os.Getenv("SUPABASE_PUBLISHABLE_KEY"), AllowedOrigins: origins,
+	})
+	planHandler := plans.NewHandler(options)
+	routes := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/me" || strings.HasPrefix(r.URL.Path, "/me/") || r.URL.Path == "/saved-plans" || strings.HasPrefix(r.URL.Path, "/saved-plans/") {
+			accountHandler.ServeHTTP(w, r)
+			return
+		}
+		planHandler.ServeHTTP(w, r)
+	})
 	server := &http.Server{
 		Addr:              addr,
-		Handler:           plans.NewHandler(options),
+		Handler:           routes,
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       10 * time.Second,
 		WriteTimeout:      35 * time.Second,

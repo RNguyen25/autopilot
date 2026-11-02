@@ -15,10 +15,11 @@ import (
 )
 
 const (
-	maxRequestBytes = 16 << 10
-	maxLockedItems  = 20
-	maxExcluded     = 50
-	generationLimit = 25 * time.Second
+	maxRequestBytes   = 16 << 10
+	maxLockedItems    = 20
+	maxPlanActivities = 64
+	maxExcluded       = 50
+	generationLimit   = 25 * time.Second
 )
 
 // Options configures the generators and browser origins accepted by the API.
@@ -37,12 +38,15 @@ type handler struct {
 }
 
 type generateRequest struct {
-	StartTime        string     `json:"start_time"`
-	EndTime          string     `json:"end_time"`
-	LockedActivities []activity `json:"locked_activities"`
-	ExcludedTitles   []string   `json:"excluded_titles"`
-	PreviousTitles   []string   `json:"previous_titles"`
-	Mode             string     `json:"mode"`
+	StartTime        string                    `json:"start_time"`
+	EndTime          string                    `json:"end_time"`
+	LockedActivities []activity                `json:"locked_activities"`
+	ExcludedTitles   []string                  `json:"excluded_titles"`
+	PreviousTitles   []string                  `json:"previous_titles"`
+	Mode             string                    `json:"mode"`
+	DayType          string                    `json:"day_type"`
+	Preferences      generator.Preferences     `json:"preferences"`
+	Personalization  generator.Personalization `json:"personalization"`
 }
 
 type activity struct {
@@ -142,7 +146,7 @@ func (h *handler) preflight(w http.ResponseWriter, r *http.Request, methods stri
 	}
 	w.Header().Set("Access-Control-Allow-Methods", methods)
 	if r.URL.Path == "/plans/generate" {
-		w.Header().Set("Access-Control-Allow-Headers", "Content-Type")
+		w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization")
 	}
 	w.WriteHeader(http.StatusNoContent)
 }
@@ -210,10 +214,34 @@ func (h *handler) generate(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "mode must be either demo or ai.")
 		return
 	}
+	choices, err := generator.NormalizeOptions(generator.PlanOptions{DayType: input.DayType, Preferences: input.Preferences, Personalization: input.Personalization})
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	for _, titles := range [][]string{input.ExcludedTitles, input.PreviousTitles} {
+		for _, title := range titles {
+			if strings.TrimSpace(title) == "" || len([]rune(title)) > 120 {
+				writeError(w, http.StatusBadRequest, "Activity titles must contain 1 to 120 characters.")
+				return
+			}
+		}
+	}
 	locked, err := validateLocked(input.LockedActivities, start, end)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
+	}
+
+	locked, err = reserveRequired(start, end, locked, input.Preferences.MustDos, input.ExcludedTitles)
+	if err != nil {
+		writeError(w, http.StatusUnprocessableEntity, err.Error())
+		return
+	}
+	// Required activities are already reserved, including matching locked items.
+	excluded := append([]string(nil), input.ExcludedTitles...)
+	for _, required := range input.Preferences.MustDos {
+		excluded = append(excluded, required.Title)
 	}
 
 	selected, source, err := h.selectGenerator(input.Mode)
@@ -224,7 +252,7 @@ func (h *handler) generate(w http.ResponseWriter, r *http.Request) {
 
 	ctx, cancel := context.WithTimeout(r.Context(), h.timeout)
 	defer cancel()
-	activities, err := h.fill(ctx, selected, start, end, locked, input.ExcludedTitles, input.PreviousTitles)
+	activities, err := h.fill(ctx, generator.Configure(selected, choices), start, end, locked, excluded, input.PreviousTitles)
 	if err != nil {
 		if errors.Is(err, context.DeadlineExceeded) || errors.Is(ctx.Err(), context.DeadlineExceeded) {
 			writeError(w, http.StatusGatewayTimeout, "Plan generation timed out. Try again.")
@@ -277,7 +305,7 @@ func validateLocked(input []activity, start, end int) ([]activity, error) {
 	for _, item := range locked {
 		itemStart, errStart := parseMinutes(item.StartTime)
 		itemEnd, errEnd := parseMinutes(item.EndTime)
-		if errStart != nil || errEnd != nil || itemStart < cursor || itemEnd <= itemStart || itemEnd > end || strings.TrimSpace(item.Title) == "" || strings.TrimSpace(item.Description) == "" {
+		if errStart != nil || errEnd != nil || itemStart < cursor || itemEnd <= itemStart || itemEnd > end || strings.TrimSpace(item.Title) == "" || strings.TrimSpace(item.Description) == "" || len([]rune(item.Title)) > generator.MaxTitleCharacters || len([]rune(item.Description)) > generator.MaxDescriptionCharacters {
 			return nil, errors.New("Locked activities must have a title and description, fit inside the block, and not overlap.")
 		}
 		cursor = itemEnd
@@ -287,20 +315,37 @@ func validateLocked(input []activity, start, end int) ([]activity, error) {
 
 func (h *handler) fill(ctx context.Context, g generator.Generator, start, end int, locked []activity, excluded, previous []string) ([]activity, error) {
 	result := make([]activity, 0, len(locked)+8)
-	cursor := start
+	gapExcluded := append([]string(nil), excluded...)
+	// Locked titles are fixed content too: generated activities must not repeat
+	// them in another gap.
 	for _, item := range locked {
+		gapExcluded = append(gapExcluded, item.Title)
+	}
+	cursor := start
+	for index, item := range locked {
 		itemStart, _ := parseMinutes(item.StartTime)
-		generated, err := generateGap(ctx, g, itemStart-cursor, cursor, excluded, previous)
+		generated, err := generateGap(ctx, g, itemStart-cursor, cursor, gapExcluded, previous)
 		if err != nil {
 			return nil, err
 		}
+		// Reserve capacity for every remaining fixed item, including must-dos.
+		// Reject overfull drafts rather than dropping or moving fixed activities.
+		if len(result)+len(generated)+len(locked)-index > maxPlanActivities {
+			return nil, errors.New("Generated plan exceeds the 64-activity limit. Try again or use fewer locked intervals.")
+		}
 		result = append(result, generated...)
+		for _, generatedItem := range generated {
+			gapExcluded = append(gapExcluded, generatedItem.Title)
+		}
 		result = append(result, item)
 		cursor, _ = parseMinutes(item.EndTime)
 	}
-	generated, err := generateGap(ctx, g, end-cursor, cursor, excluded, previous)
+	generated, err := generateGap(ctx, g, end-cursor, cursor, gapExcluded, previous)
 	if err != nil {
 		return nil, err
+	}
+	if len(result)+len(generated) > maxPlanActivities {
+		return nil, errors.New("Generated plan exceeds the 64-activity limit. Try again or use fewer locked intervals.")
 	}
 	result = append(result, generated...)
 	return result, nil
@@ -324,8 +369,17 @@ func generateGap(ctx context.Context, g generator.Generator, minutes, start int,
 		return nil, err
 	}
 	result := make([]activity, 0, len(drafted))
+	seen := make(map[string]bool, len(excluded)+len(drafted))
+	for _, title := range excluded {
+		seen[generator.NormalizeTitle(title)] = true
+	}
 	cursor := start
 	for _, item := range drafted {
+		key := generator.NormalizeTitle(item.Title)
+		if seen[key] {
+			return nil, errors.New("Generator returned a vetoed, required, or repeated activity. Try again.")
+		}
+		seen[key] = true
 		next := cursor + item.DurationMinutes
 		result = append(result, activity{
 			Title:       item.Title,
