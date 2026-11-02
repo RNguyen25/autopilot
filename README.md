@@ -76,8 +76,14 @@ Guest plans stay in this browser's local storage, including the current plan and
 - `API_ADDR`: optional API listen address; overrides `PORT` (for example, `127.0.0.1:8080`).
 - `WEB_ORIGIN`: comma-separated allowed browser origins; defaults to `http://localhost:3000` and `http://127.0.0.1:3000`.
 - `NEXT_PUBLIC_API_URL`: frontend API address; defaults to `http://localhost:8080`.
+- `ALLOW_CLIENT_AI_KEYS`: developer Claude keys from the web dev panel. By default the API accepts them only from loopback origins (`localhost`, `127.0.0.1`); `1` accepts them from every allowed origin, `0` turns them off.
+- `NEXT_PUBLIC_DEV_TOOLS`: set to `1` to include the dev panels (palette switcher, Claude key) in a production build. They are always on in `npm run dev`.
 
 Set variables in the relevant process. The Go server does not load `.env` files automatically. Add the frontend origin to `WEB_ORIGIN` if it differs from the default.
+
+### Dev panels
+
+In `npm run dev`, two buttons sit in the bottom-right corner. The palette button previews the five color palettes (`?palette=<id>` in the URL also works). The Claude button takes your own Anthropic API key, model (Claude Haiku 5.5 by default) and effort (`high` by default). The key stays in that browser's local storage. **AI ideas** then sends it with each request to the local API, which forwards it to the Claude Messages API for that request only and never stores or logs it.
 
 ## Checks
 

@@ -28,6 +28,14 @@ func main() {
 	}
 
 	options := plans.Options{Local: generator.Local{}, AllowedOrigins: origins}
+	// Developer Claude keys from the web dev panel: local origins by default,
+	// ALLOW_CLIENT_AI_KEYS=1 accepts them everywhere, =0 turns them off.
+	switch strings.ToLower(strings.TrimSpace(os.Getenv("ALLOW_CLIENT_AI_KEYS"))) {
+	case "1", "true", "yes":
+		options.ClientKeys = plans.ClientKeysAlways
+	case "0", "false", "no":
+		options.ClientKeys = plans.ClientKeysOff
+	}
 	if apiKey := os.Getenv("OPENAI_API_KEY"); strings.TrimSpace(apiKey) != "" {
 		options.AI = generator.OpenAI{APIKey: apiKey, Model: os.Getenv("OPENAI_MODEL")}
 	}

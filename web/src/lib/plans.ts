@@ -1,5 +1,6 @@
 import { normalizeActivityTitle, type DayMode } from "./local-planner";
 import type { Preferences } from "./product-types";
+import { devAiHeaders } from "./dev-ai";
 
 export type Activity = {
   title: string;
@@ -19,6 +20,8 @@ export type ApiHealth = {
   status: "ok";
   source: PlanMode;
   ai_available: boolean;
+  /** Whether this origin may send a developer Claude key (dev panel). */
+  client_ai_keys: boolean;
 };
 
 export type PlanApiErrorKind = "network" | "timeout" | "server" | "response" | "aborted";
@@ -126,7 +129,7 @@ export async function getApiHealth(signal?: AbortSignal): Promise<ApiHealth> {
   if (!isRecord(body) || body.status !== "ok" || !isPlanMode(body.source) || typeof body.ai_available !== "boolean") {
     throw new PlanApiError("The plan service returned an unexpected health response.", "response", response.status);
   }
-  return { status: "ok", source: body.source, ai_available: body.ai_available };
+  return { status: "ok", source: body.source, ai_available: body.ai_available, client_ai_keys: body.client_ai_keys === true };
 }
 
 function validateActivities(value: unknown, startTime: string, endTime: string): Activity[] {
@@ -179,7 +182,7 @@ export async function generatePlan(options: GeneratePlanOptions, signal?: AbortS
     "/plans/generate",
     {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", ...(mode === "ai" ? devAiHeaders() : {}) },
       body: JSON.stringify({
         start_time: startTime,
         end_time: endTime,

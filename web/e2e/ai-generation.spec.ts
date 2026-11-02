@@ -82,7 +82,7 @@ async function mockApi(page: Page, options: {
 }
 
 async function prepareAiPlan(page: Page, label: string) {
-  await page.goto("/");
+  await page.goto("/plan");
   await page.getByLabel("From").fill("14:00");
   await page.getByLabel("Until").fill("16:00");
   await page.getByRole("button", { name: new RegExp(label) }).click();
@@ -162,7 +162,7 @@ test("shows an explicit AI error and never creates a curated fallback", async ({
 
 test("curated mode honors the chosen must-do duration without AI availability", async ({ page }) => {
   const requests = await mockApi(page, { aiAvailable: false });
-  await page.goto("/");
+  await page.goto("/plan");
   await page.getByLabel("From").fill("14:00");
   await page.getByLabel("Until").fill("16:00");
   await expect(page.getByRole("button", { name: /AI ideas/ })).toBeDisabled();
@@ -183,7 +183,7 @@ test("curated mode honors the chosen must-do duration without AI availability", 
 
 test("invalid must-do titles or durations block submission", async ({ page }) => {
   await mockApi(page);
-  await page.goto("/");
+  await page.goto("/plan");
   const submit = page.getByRole("button", { name: /Make my plan/ });
   await page.getByRole("button", { name: "+ Add a must-do" }).click();
   await expect(submit).toBeDisabled();
@@ -197,7 +197,7 @@ test("invalid must-do titles or durations block submission", async ({ page }) =>
 
 test("keeps the selected AI engine across day-type changes and reload", async ({ page }) => {
   const requests = await mockApi(page);
-  await page.goto("/");
+  await page.goto("/plan");
   const aiButton = page.getByRole("button", { name: /AI ideas/ });
   await expect(aiButton).toBeEnabled();
   await aiButton.click();
@@ -237,7 +237,7 @@ test("restores the engine from a saved session before an unsaved preference", as
     energy: "low",
   };
   await page.addInitScript((saved) => localStorage.setItem("autopilot-product-v1", JSON.stringify({ session: saved, history: [saved], engine: "ai" })), session);
-  await page.goto("/");
+  await page.goto("/plan");
   await expect(page.getByRole("heading", { name: "Saved activity", exact: true })).toBeVisible();
   await page.getByRole("button", { name: /New plan/ }).click();
 
