@@ -213,6 +213,156 @@
   --tone-3: #b9c6ae;
 }
 
+/* Plum — ceb992 · 73937e · 585563 · 5b2e48 · 471323 */
+[data-palette="plum"] {
+  --background: color-mix(in oklab, #ceb992 22%, #fffbf5);
+  --foreground: #471323;
+  --card: color-mix(in oklab, #ceb992 7%, #ffffff);
+  --card-foreground: #471323;
+  --popover: color-mix(in oklab, #ceb992 7%, #ffffff);
+  --popover-foreground: #471323;
+  --primary: #5b2e48;
+  --primary-foreground: #fbf3ea;
+  --secondary: #73937e;
+  --secondary-foreground: #471323;
+  --muted: color-mix(in oklab, #ceb992 30%, #fffbf5);
+  --muted-foreground: #585563;
+  --accent: color-mix(in oklab, #73937e 18%, #fffbf5);
+  --accent-foreground: #471323;
+  --destructive: #a3323c;
+  --border: color-mix(in oklab, #585563 24%, transparent);
+  --input: color-mix(in oklab, #585563 30%, transparent);
+  --ring: #73937e;
+  --highlight: color-mix(in oklab, #73937e 78%, #471323);
+  --highlight-soft: color-mix(in oklab, #73937e 18%, transparent);
+  --glow-a: #ceb992;
+  --glow-b: #73937e;
+  --success: #73937e;
+  --tone-1: #73937e;
+  --tone-2: #5b2e48;
+  --tone-3: #ceb992;
+}
+
+/* Neon — f2ff49 · ff4242 · fb62f6 · 645dd7 · b3fffc */
+[data-palette="neon"] {
+  --background: color-mix(in oklab, #645dd7 16%, #07061a);
+  --foreground: #b3fffc;
+  --card: color-mix(in oklab, #645dd7 26%, #0b0a22);
+  --card-foreground: #b3fffc;
+  --popover: color-mix(in oklab, #645dd7 30%, #0b0a22);
+  --popover-foreground: #b3fffc;
+  --primary: #f2ff49;
+  --primary-foreground: #07061a;
+  --secondary: #645dd7;
+  --secondary-foreground: #ffffff;
+  --muted: color-mix(in oklab, #645dd7 32%, #0b0a22);
+  --muted-foreground: color-mix(in oklab, #b3fffc 68%, #07061a);
+  --accent: color-mix(in oklab, #fb62f6 18%, #0b0a22);
+  --accent-foreground: #b3fffc;
+  --destructive: #ff4242;
+  --border: color-mix(in oklab, #b3fffc 16%, transparent);
+  --input: color-mix(in oklab, #b3fffc 22%, transparent);
+  --ring: #fb62f6;
+  --highlight: #fb62f6;
+  --highlight-soft: color-mix(in oklab, #fb62f6 18%, transparent);
+  --glow-a: #645dd7;
+  --glow-b: #fb62f6;
+  --success: #f2ff49;
+  --tone-1: #fb62f6;
+  --tone-2: #645dd7;
+  --tone-3: #ff4242;
+}
+
+/* Rosewood — 151e3f · 030027 · f2f3d9 · dc9e82 · c16e70 */
+[data-palette="rosewood"] {
+  --background: #f2f3d9;
+  --foreground: #030027;
+  --card: color-mix(in oklab, #f2f3d9 35%, #ffffff);
+  --card-foreground: #030027;
+  --popover: color-mix(in oklab, #f2f3d9 35%, #ffffff);
+  --popover-foreground: #030027;
+  --primary: #151e3f;
+  --primary-foreground: #f2f3d9;
+  --secondary: #dc9e82;
+  --secondary-foreground: #030027;
+  --muted: color-mix(in oklab, #dc9e82 16%, #f2f3d9);
+  --muted-foreground: color-mix(in oklab, #151e3f 72%, #f2f3d9);
+  --accent: color-mix(in oklab, #dc9e82 26%, #f2f3d9);
+  --accent-foreground: #030027;
+  --destructive: #a8484b;
+  --border: color-mix(in oklab, #151e3f 18%, transparent);
+  --input: color-mix(in oklab, #151e3f 24%, transparent);
+  --ring: #c16e70;
+  --highlight: #c16e70;
+  --highlight-soft: color-mix(in oklab, #dc9e82 30%, transparent);
+  --glow-a: #dc9e82;
+  --glow-b: #c16e70;
+  --success: #151e3f;
+  --tone-1: #c16e70;
+  --tone-2: #dc9e82;
+  --tone-3: #151e3f;
+}
+
+/* Harbor — 084c61 · db504a · e3b505 · 4f6d7a · 56a3a6 */
+[data-palette="harbor"] {
+  --background: color-mix(in oklab, #56a3a6 10%, #fbfaf5);
+  --foreground: #084c61;
+  --card: color-mix(in oklab, #56a3a6 3%, #ffffff);
+  --card-foreground: #084c61;
+  --popover: color-mix(in oklab, #56a3a6 3%, #ffffff);
+  --popover-foreground: #084c61;
+  --primary: #084c61;
+  --primary-foreground: #fbfaf5;
+  --secondary: #e3b505;
+  --secondary-foreground: #084c61;
+  --muted: color-mix(in oklab, #56a3a6 14%, #fbfaf5);
+  --muted-foreground: #4f6d7a;
+  --accent: color-mix(in oklab, #e3b505 16%, #fbfaf5);
+  --accent-foreground: #084c61;
+  --destructive: #db504a;
+  --border: color-mix(in oklab, #4f6d7a 26%, transparent);
+  --input: color-mix(in oklab, #4f6d7a 32%, transparent);
+  --ring: #56a3a6;
+  --highlight: #db504a;
+  --highlight-soft: color-mix(in oklab, #db504a 13%, transparent);
+  --glow-a: #56a3a6;
+  --glow-b: #e3b505;
+  --success: #084c61;
+  --tone-1: #db504a;
+  --tone-2: #56a3a6;
+  --tone-3: #e3b505;
+}
+
+/* Orchid — 001514 · c2d076 · ffe1ea · ffa0fd · e952de */
+[data-palette="orchid"] {
+  --background: #001514;
+  --foreground: #ffe1ea;
+  --card: color-mix(in oklab, #ffa0fd 7%, #001514);
+  --card-foreground: #ffe1ea;
+  --popover: color-mix(in oklab, #ffa0fd 10%, #001514);
+  --popover-foreground: #ffe1ea;
+  --primary: #ffa0fd;
+  --primary-foreground: #001514;
+  --secondary: #c2d076;
+  --secondary-foreground: #001514;
+  --muted: color-mix(in oklab, #ffa0fd 12%, #001514);
+  --muted-foreground: color-mix(in oklab, #ffe1ea 66%, #001514);
+  --accent: color-mix(in oklab, #c2d076 14%, #001514);
+  --accent-foreground: #ffe1ea;
+  --destructive: #ff6b6b;
+  --border: color-mix(in oklab, #ffe1ea 15%, transparent);
+  --input: color-mix(in oklab, #ffe1ea 22%, transparent);
+  --ring: #e952de;
+  --highlight: #e952de;
+  --highlight-soft: color-mix(in oklab, #e952de 20%, transparent);
+  --glow-a: #e952de;
+  --glow-b: #c2d076;
+  --success: #c2d076;
+  --tone-1: #e952de;
+  --tone-2: #c2d076;
+  --tone-3: #ffa0fd;
+}
+
 /* Shared derived tokens. input.tsx reads --color-success directly. */
 :root {
   --color-success: var(--success);

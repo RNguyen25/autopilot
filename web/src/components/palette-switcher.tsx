@@ -62,7 +62,7 @@ export function PaletteSwitcher() {
         </div>
         <ColorSelector value={palette} onValueChange={choose} name="palette">
           <ColorSelectorLabel className="sr-only">Palette</ColorSelectorLabel>
-          <ColorSelectorList className="justify-between gap-2">
+          <ColorSelectorList className="grid grid-cols-5 justify-items-center gap-2">
             {PALETTES.map((item) => (
               <ColorSelectorItem key={item.id} value={item.id} color={item.signature} label={item.name} />
             ))}

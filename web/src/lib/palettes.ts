@@ -14,6 +14,11 @@ export const PALETTES = [
   { id: "sunset", name: "Sunset", mode: "light", swatches: ["#780116", "#f7b538", "#db7c26", "#d8572a", "#c32f27"], signature: "#f7b538" },
   { id: "mint", name: "Mint", mode: "light", swatches: ["#423b0b", "#b5fed9", "#98cbb4", "#7ba098", "#474935"], signature: "#98cbb4" },
   { id: "dusk", name: "Dusk", mode: "dark", swatches: ["#090c08", "#474056", "#757083", "#8a95a5", "#b9c6ae"], signature: "#757083" },
+  { id: "plum", name: "Plum", mode: "light", swatches: ["#ceb992", "#73937e", "#585563", "#5b2e48", "#471323"], signature: "#5b2e48" },
+  { id: "neon", name: "Neon", mode: "dark", swatches: ["#f2ff49", "#ff4242", "#fb62f6", "#645dd7", "#b3fffc"], signature: "#f2ff49" },
+  { id: "rosewood", name: "Rosewood", mode: "light", swatches: ["#151e3f", "#030027", "#f2f3d9", "#dc9e82", "#c16e70"], signature: "#c16e70" },
+  { id: "harbor", name: "Harbor", mode: "light", swatches: ["#084c61", "#db504a", "#e3b505", "#4f6d7a", "#56a3a6"], signature: "#084c61" },
+  { id: "orchid", name: "Orchid", mode: "dark", swatches: ["#001514", "#c2d076", "#ffe1ea", "#ffa0fd", "#e952de"], signature: "#e952de" },
 ] as const satisfies readonly Palette[];
 
 export type PaletteId = (typeof PALETTES)[number]["id"];
