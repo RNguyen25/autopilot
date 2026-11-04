@@ -76,7 +76,7 @@ export function DevAiPanel() {
           <span aria-hidden="true" className={cn("size-2 rounded-[2px]", hasKey ? "bg-highlight" : "bg-foreground/25")} />
         </Button>
       </MorphPopoverTrigger>
-      <MorphPopoverContent side="top" align="end" sideOffset={10} radius={8} className="w-[20rem] border border-border bg-popover p-4 text-popover-foreground">
+      <MorphPopoverContent side="top" align="end" sideOffset={10} radius={8} className="dev-popover w-[20rem] border border-border bg-popover p-4 text-popover-foreground">
         <div className="mb-3 flex items-start justify-between gap-3">
           <div>
             <p className="text-sm font-semibold">Claude API</p>

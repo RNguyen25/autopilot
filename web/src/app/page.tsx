@@ -100,7 +100,7 @@ function HeroPreview() {
   return (
     <div className="relative mx-auto w-full max-w-[470px]">
       <div aria-hidden="true" className="dot-grid absolute -inset-8 -z-10 [mask-image:radial-gradient(closest-side,black,transparent)]" />
-      <TiltCard max={6} className="rounded-lg border border-border bg-card shadow-[0_40px_90px_-40px_rgb(0_0_0/0.45)]">
+      <TiltCard max={6} className="skin-window rounded-lg border border-border bg-card shadow-[0_40px_90px_-40px_rgb(0_0_0/0.45)]">
         <div role="img" aria-label="Preview of a two-hour Autopilot plan for a lazy day" className="p-5 sm:p-6">
           <div aria-hidden="true">
             <div className="flex items-center justify-between gap-3 border-b border-border pb-4">
@@ -141,11 +141,11 @@ function HeroPreview() {
           </div>
         </div>
       </TiltCard>
-      <div aria-hidden="true" className="absolute -bottom-6 -left-7 hidden rotate-[-3deg] items-center gap-2.5 rounded-md border border-border bg-card px-3.5 py-2.5 text-xs shadow-xl sm:flex">
+      <div aria-hidden="true" className="skin-chip absolute -bottom-6 -left-7 hidden rotate-[-3deg] items-center gap-2.5 rounded-md border border-border bg-card px-3.5 py-2.5 text-xs shadow-xl sm:flex">
         <Timer className="size-4 text-highlight" />
         <span><span className="block font-semibold">Right now</span><span className="tabular-nums text-muted-foreground">14:32 left</span></span>
       </div>
-      <div aria-hidden="true" className="absolute -right-5 -top-5 hidden rotate-[4deg] items-center gap-2 rounded-md border border-border bg-card px-3.5 py-2 text-xs font-medium shadow-xl sm:flex">
+      <div aria-hidden="true" className="skin-chip absolute -right-5 -top-5 hidden rotate-[4deg] items-center gap-2 rounded-md border border-border bg-card px-3.5 py-2 text-xs font-medium shadow-xl sm:flex">
         <Shuffle className="size-3.5 text-highlight" /> Swapped for something better
       </div>
     </div>
@@ -180,7 +180,7 @@ export default function Home() {
         <section aria-label="Kinds of day" className="border-y border-border bg-card/40 py-5">
           <Marquee speed={50} gap="0.75rem">
             {MODES.map((mode) => (
-              <span key={mode.id} className="inline-flex items-center gap-2.5 whitespace-nowrap rounded-md border border-border bg-background px-4 py-2 text-sm">
+              <span key={mode.id} className="skin-chip inline-flex items-center gap-2.5 whitespace-nowrap rounded-md border border-border bg-background px-4 py-2 text-sm">
                 <span className="text-highlight" aria-hidden="true">{mode.symbol}</span>
                 <span className="font-medium">{mode.name}</span>
                 <span className="text-muted-foreground">{mode.short}</span>
@@ -197,7 +197,7 @@ export default function Home() {
             {STEPS.map((step, index) => (
               <li key={step.title} className="h-full">
                 <ScrollReveal delay={index * 0.08} className="h-full">
-                  <Card className="h-full rounded-lg bg-card">
+                  <Card data-window-title={`Step ${index + 1}`} className="h-full rounded-lg bg-card">
                     <CardHeader>
                       <span className={cn(SERIF, "text-5xl leading-none text-highlight")} aria-hidden="true">0{index + 1}</span>
                       <CardTitle as="h3" className="mt-6 text-xl tracking-[-0.02em]">{step.title}</CardTitle>
@@ -235,7 +235,7 @@ export default function Home() {
             <div className="grid gap-3 sm:grid-cols-2">
               {FEATURES.map(({ icon: Icon, title, body }, index) => (
                 <ScrollReveal key={title} delay={index * 0.05} className="h-full">
-                  <Card size="compact" className="h-full rounded-lg bg-background">
+                  <Card size="compact" data-window-title={title} className="h-full rounded-lg bg-background">
                     <CardHeader>
                       <span className={cn(TILE, "size-10")}><Icon className="size-5" aria-hidden="true" /></span>
                       <CardTitle as="h3" className="mt-5 text-lg">{title}</CardTitle>
@@ -259,7 +259,7 @@ export default function Home() {
 
         <section aria-labelledby="ctaTitle" className="mx-auto max-w-6xl px-5 pb-24 sm:px-8">
           <ScrollReveal>
-            <div className="relative overflow-hidden rounded-xl bg-primary px-6 py-16 text-center text-primary-foreground sm:px-12 sm:py-20">
+            <div data-window-title="autopilot.exe" className="skin-blue-window relative overflow-hidden rounded-xl bg-primary px-6 py-16 text-center text-primary-foreground sm:px-12 sm:py-20">
               <div aria-hidden="true" className="ambient-glow -left-24 -top-32 size-80 bg-glow-a" style={{ opacity: 0.35 }} />
               <div aria-hidden="true" className="ambient-glow -bottom-40 -right-20 size-96 bg-glow-b" style={{ opacity: 0.35 }} />
               <div className="relative">

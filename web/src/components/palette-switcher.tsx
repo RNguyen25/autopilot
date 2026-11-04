@@ -50,7 +50,7 @@ export function PaletteSwitcher() {
           <span className="text-xs font-semibold">{active.name}</span>
         </Button>
       </MorphPopoverTrigger>
-      <MorphPopoverContent side="top" align="end" sideOffset={10} radius={8} className="w-[18.5rem] border border-border bg-popover p-4 text-popover-foreground">
+      <MorphPopoverContent side="top" align="end" sideOffset={10} radius={8} className="dev-popover w-[18.5rem] border border-border bg-popover p-4 text-popover-foreground">
         <div className="mb-3 flex items-start justify-between gap-3">
           <div>
             <p className="text-sm font-semibold">Color palette</p>

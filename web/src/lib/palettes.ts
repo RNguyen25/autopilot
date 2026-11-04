@@ -19,6 +19,12 @@ export const PALETTES = [
   { id: "rosewood", name: "Rosewood", mode: "light", swatches: ["#151e3f", "#030027", "#f2f3d9", "#dc9e82", "#c16e70"], signature: "#c16e70" },
   { id: "harbor", name: "Harbor", mode: "light", swatches: ["#084c61", "#db504a", "#e3b505", "#4f6d7a", "#56a3a6"], signature: "#084c61" },
   { id: "orchid", name: "Orchid", mode: "dark", swatches: ["#001514", "#c2d076", "#ffe1ea", "#ffa0fd", "#e952de"], signature: "#e952de" },
+  // curve.fi 2022–2024: grey boxes with hard shadows, blue buttons, wireframe hero band.
+  { id: "curve", name: "Curve", mode: "light", swatches: ["#f2f2f2", "#d9d9d9", "#1763fd", "#153c8a", "#484d56"], signature: "#1763fd" },
+  // A modern Windows 95 skin in the matte colors of a grassy-hill desktop, with pixel art and the plane logo.
+  { id: "pilot95", name: "Pilot 95", mode: "light", swatches: ["#d6d3c9", "#2c4f7c", "#8fb2cc", "#6f9a4e", "#f2f0e8"], signature: "#6f9a4e" },
+  // curve.fi 2020–2021: Windows 9x windows on lavender, green buttons, blue inputs.
+  { id: "curve-classic", name: "Curve classic", mode: "light", swatches: ["#a5a4ce", "#c0c0c0", "#3465a4", "#008000", "#0000ff"], signature: "#3465a4" },
 ] as const satisfies readonly Palette[];
 
 export type PaletteId = (typeof PALETTES)[number]["id"];

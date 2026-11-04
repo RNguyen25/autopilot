@@ -1,22 +1,24 @@
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import { LinkButton } from "@/components/link-button";
+import { PixelPlane } from "@/components/pixel/pixel-sprite";
 import { cn } from "@/lib/utils";
 
 export function BrandMark({ className }: { className?: string }) {
   return (
     <span
       aria-hidden="true"
-      className={cn("inline-grid size-8 shrink-0 place-items-center rounded-[5px] bg-primary text-[22px] font-normal leading-none text-primary-foreground transition-colors", className)}
+      className={cn("brand-mark inline-grid size-8 shrink-0 place-items-center rounded-[5px] bg-primary text-[22px] font-normal leading-none text-primary-foreground transition-colors", className)}
     >
-      ✳
+      <span className="brand-glyph">✳</span>
+      <PixelPlane className="brand-plane" />
     </span>
   );
 }
 
 export function Brand() {
   return (
-    <Link href="/" aria-label="Autopilot home" className="inline-flex items-center gap-2.5 text-[22px] font-bold tracking-[-0.05em] text-foreground">
+    <Link href="/" aria-label="Autopilot home" className="brand inline-flex items-center gap-2.5 text-[22px] font-bold tracking-[-0.05em] text-foreground">
       <BrandMark />
       <span>autopilot<span className="text-highlight">.</span></span>
     </Link>

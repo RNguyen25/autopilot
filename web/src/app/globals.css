@@ -363,6 +363,105 @@
   --tone-3: #ffa0fd;
 }
 
+/* Curve classic (2020) — a5a4ce · c0c0c0 · 3465a4 · 008000 · 0000ff (old curve.fi). Skin rules live at the end of this file. */
+[data-palette="curve-classic"] {
+  --background: #a5a4ce;
+  --foreground: #000000;
+  --card: #c0c0c0;
+  --card-foreground: #000000;
+  --popover: #c0c0c0;
+  --popover-foreground: #000000;
+  --primary: #008000;
+  --primary-foreground: #ffffff;
+  --secondary: #3465a4;
+  --secondary-foreground: #ffffff;
+  --muted: #b4b4b4;
+  --muted-foreground: #3f3f3f;
+  --accent: #d0d0d0;
+  --accent-foreground: #000000;
+  --destructive: #c00000;
+  --border: #808080;
+  --input: #808080;
+  --ring: #0000ff;
+  --highlight: #0000ff;
+  --highlight-soft: rgb(0 0 255 / 0.14);
+  --glow-a: transparent;
+  --glow-b: transparent;
+  --success: #006000;
+  --tone-1: #3465a4;
+  --tone-2: #008000;
+  --tone-3: #0000ff;
+  --shadow: 12px 12px 3px rgb(0 0 0 / 0.5);
+  --focus-bg: #3465a4;
+  --focus-fg: #ffffff;
+}
+
+/* Curve (2022–2024 curve.fi) — f2f2f2 · d9d9d9 · 1763fd · 153c8a · 484d56. Skin rules live at the end of this file. */
+[data-palette="curve"] {
+  --background: #f2f2f2;
+  --foreground: #22262a;
+  --card: #ededed;
+  --card-foreground: #22262a;
+  --popover: #ededed;
+  --popover-foreground: #22262a;
+  --primary: #1763fd;
+  --primary-foreground: #fafcff;
+  --secondary: #d9d9d9;
+  --secondary-foreground: #22262a;
+  --muted: #e2e2e2;
+  --muted-foreground: #5d6369;
+  --accent: rgb(23 99 253 / 0.1);
+  --accent-foreground: #1763fd;
+  --destructive: #d92d20;
+  --border: #aeb3bc;
+  --input: #484d56;
+  --ring: #1763fd;
+  --highlight: #1763fd;
+  --highlight-soft: rgb(23 99 253 / 0.1);
+  --glow-a: transparent;
+  --glow-b: transparent;
+  --success: #1e9e5a;
+  --tone-1: #1763fd;
+  --tone-2: #484d56;
+  --tone-3: #aeb3bc;
+  --shadow: 6px 6px 0 #5d6369;
+  --focus-bg: #08090b;
+  --focus-fg: #fafcff;
+}
+
+/* Pilot 95 — matte Windows 95 face and title blue over a grassy-hill desktop. Skin rules live at the end of this file. */
+[data-palette="pilot95"] {
+  --background: #f4f2ec;
+  --foreground: #1d2125;
+  --card: #d6d3c9;
+  --card-foreground: #1d2125;
+  --popover: #d6d3c9;
+  --popover-foreground: #1d2125;
+  --primary: #4f7a35;
+  --primary-foreground: #ffffff;
+  --secondary: #2c5d8f;
+  --secondary-foreground: #ffffff;
+  --muted: #c9c6bb;
+  --muted-foreground: #3e3c37;
+  --accent: #e6e3da;
+  --accent-foreground: #1d2125;
+  --destructive: #a3402c;
+  --border: #8d8a80;
+  --input: #8d8a80;
+  --ring: #2c5d8f;
+  --highlight: #2c5d8f;
+  --highlight-soft: rgb(44 93 143 / 0.14);
+  --glow-a: transparent;
+  --glow-b: transparent;
+  --success: #4f7a35;
+  --tone-1: #2c5d8f;
+  --tone-2: #4f7a35;
+  --tone-3: #b8913a;
+  --shadow: 0 14px 30px -16px rgb(25 45 70 / 0.5);
+  --focus-bg: #2c4f7c;
+  --focus-fg: #ffffff;
+}
+
 /* Shared derived tokens. input.tsx reads --color-success directly. */
 :root {
   --color-success: var(--success);
@@ -804,6 +903,476 @@
 @keyframes breathe { from { transform: scale(0.86); } to { transform: scale(1.08); } }
 @keyframes loading-pulse { 50% { transform: scale(1.08); opacity: 0.68; } }
 @keyframes slide-in { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: translateY(0); } }
+
+/* ------------------------------------------------------------------ */
+/* Curve classic (2020) skin. Unlayered, so it overrides components and       */
+/* utilities: monospace type, square corners, double-bordered windows. */
+/* ------------------------------------------------------------------ */
+
+[data-palette="curve-classic"] body {
+  background: #a5a4ce;
+  font-family: "Courier New", Courier, ui-monospace, monospace;
+}
+[data-palette="curve-classic"] *:not(.progress-ring, .progress-ring > span, .breathing-orb),
+[data-palette="curve-classic"] *::before,
+[data-palette="curve-classic"] *::after {
+  border-radius: 0 !important;
+}
+[data-palette="curve-classic"] :is(h1, h2, h3, h4, strong) { letter-spacing: -0.01em; }
+[data-palette="curve-classic"] #heroTitle { font-size: clamp(2.6rem, 6.2vw, 5rem); }
+[data-palette="curve-classic"] :is(.font-serif, em) { font-family: "Times New Roman", Times, serif; letter-spacing: 0; }
+[data-palette="curve-classic"] :is(.ambient-glow, .dot-grid) { display: none; }
+[data-palette="curve-classic"] ::selection { background: #0000ff; color: #ffffff; }
+[data-palette="curve-classic"] a:not([class*="bg-"]) { text-decoration-style: dotted; }
+
+/* Silver windows: 6px double white frame, silver ring, hard drop shadow. */
+[data-palette="curve-classic"] :is(.planner-card, .summary-card, .feedback-card, .timeline-panel, .history-card, .wellbeing-card, .guide-prep-body, .guide-active, .insight-strip > div, .empty-state, .learning-panel, [data-slot="card"], .skin-window) {
+  background: #c0c0c0;
+  color: #000000;
+  border: 6px double #ffffff;
+  box-shadow: 0 0 0 3px #c0c0c0, 12px 12px 3px rgb(0 0 0 / 0.5);
+}
+[data-palette="curve-classic"] .guide-active { background: #c0c0c0; }
+
+/* Blue windows, like the old title and wallet banners. */
+[data-palette="curve-classic"] :is(.session-mode, .sync-banner, .now-card, .skin-blue-window) {
+  background: rgb(52 101 164 / 0.95);
+  color: #ffffff;
+  border: 6px double #ffffff;
+  box-shadow: 0 0 0 3px #3465a4, 12px 12px 3px rgb(0 0 0 / 0.5);
+}
+[data-palette="curve-classic"] :is(.session-mode, .now-card, .sync-banner) :is(small, p, span) { color: #e6e6e6; }
+[data-palette="curve-classic"] .now-time { color: #ffffff; }
+[data-palette="curve-classic"] .now-card .focus-launch { color: #ffffff; }
+
+/* Fieldset grooves inside windows. */
+[data-palette="curve-classic"] :is(.activity-card, .must-do-row, .rescue-details, .mode-card, .source-options button) {
+  background: transparent;
+  border: 2px groove #f0f0f0;
+  box-shadow: none;
+}
+[data-palette="curve-classic"] :is(.mode-card.selected, .source-options button.selected) {
+  background: #3465a4;
+  color: #ffffff;
+  border-color: #ffffff;
+  box-shadow: none;
+}
+[data-palette="curve-classic"] :is(.mode-card.selected, .source-options button.selected) :is(small, span) { color: #e6e6e6; }
+[data-palette="curve-classic"] .activity-row.is-done .activity-card { background: rgb(0 128 0 / 0.12); border-color: #f0f0f0; }
+
+/* Green buttons with a hard offset shadow. */
+[data-palette="curve-classic"] :is(button.bg-primary, a.bg-primary, .button.dark, .rating button.selected, .rescue-choices button:active) {
+  background: #008000;
+  color: #ffffff;
+  border: 0;
+  box-shadow: 4px 4px 0 rgb(0 0 0 / 0.55);
+}
+[data-palette="curve-classic"] :is(button.bg-primary, a.bg-primary, .button.dark):hover { background: #006c00; }
+
+/* Silver bevelled buttons. */
+[data-palette="curve-classic"] :is(.activity-actions button, .must-do-heading button, .must-do-remove, .rating button, .rescue-choices button, .guide-duration button, .sync-banner button, .button.light, button.bg-card, a.bg-card, button.border-border, .reset-shortcut) {
+  background: #c0c0c0;
+  color: #000000;
+  border: 2px outset #e8e8e8;
+  box-shadow: none;
+}
+[data-palette="curve-classic"] :is(.activity-actions button.selected-action, .guide-duration button.selected) {
+  background: #0000ff;
+  color: #ffffff;
+  border-color: #0000ff;
+}
+
+/* Grey menu bars with a blue active item, like the old top nav. */
+[data-palette="curve-classic"] :is(.site-header nav, .segmented) { background: #c0c0c0; border: 2px inset #e8e8e8; }
+[data-palette="curve-classic"] :is(.site-header nav button.active, .segmented button.selected) { background: #0000ff; color: #ffffff; box-shadow: none; }
+[data-palette="curve-classic"] .account-shell { background: #c0c0c0; border-bottom: 2px outset #e8e8e8; }
+
+/* Blue inputs with cyan text. */
+[data-palette="curve-classic"] :is(input:not([type="checkbox"], [type="radio"]), textarea),
+[data-palette="curve-classic"] .time-fields label {
+  background: #0000ff !important;
+  color: #00ffff !important;
+  caret-color: #00ffff;
+  font-family: Arial, Helvetica, sans-serif;
+  border-color: #808080;
+}
+[data-palette="curve-classic"] .time-fields label span { color: #00ffff; }
+[data-palette="curve-classic"] :is(input, textarea)::placeholder { color: rgb(0 255 255 / 0.55); }
+[data-palette="curve-classic"] input[type="time"]::-webkit-calendar-picker-indicator { filter: invert(1); opacity: 0.8; }
+
+/* Red error window. */
+[data-palette="curve-classic"] .error { background: #ff0000; color: #ffffff; border: 3px double #ffffff; }
+
+/* ------------------------------------------------------------------ */
+/* Curve (2022–2024) skin: grey page, square boxes with hard offset    */
+/* shadows, blue buttons, uppercase nav, wireframe hero band.          */
+/* ------------------------------------------------------------------ */
+
+[data-palette="curve"] {
+  --curve-band:
+    repeating-radial-gradient(ellipse 130% 95% at 0% 115%, transparent 0 41px, rgb(255 255 255 / 0.72) 42px 43px),
+    repeating-radial-gradient(ellipse 120% 100% at 100% 120%, transparent 0 47px, rgb(255 255 255 / 0.5) 48px 49px),
+    radial-gradient(rgb(255 255 255 / 0.08) 1px, transparent 1px);
+}
+[data-palette="curve"] body {
+  background: #f2f2f2;
+  font-family: system-ui, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+}
+[data-palette="curve"] *:not(.progress-ring, .progress-ring > span, .breathing-orb),
+[data-palette="curve"] *::before,
+[data-palette="curve"] *::after {
+  border-radius: 0 !important;
+}
+[data-palette="curve"] :is(.font-serif, em) {
+  font-family: ui-monospace, "SF Mono", Consolas, "Courier New", monospace;
+  font-style: normal;
+  font-weight: 400;
+  letter-spacing: -0.04em;
+}
+[data-palette="curve"] .ambient-glow { display: none; }
+[data-palette="curve"] .fixed.bottom-5 button.bg-card { background: #ededed; box-shadow: 3px 3px 0 #5d6369; }
+[data-palette="curve"] h1 .font-serif { font-size: 0.8em; }
+[data-palette="curve"] .side-quote p { font-family: ui-monospace, "SF Mono", Consolas, "Courier New", monospace; font-style: normal; font-size: 13px; }
+
+/* Hero band and dark surfaces: white wireframe curves on near-black. */
+[data-palette="curve"] .dot-grid {
+  inset: -40px -64px;
+  background-color: #08090b;
+  background-image: var(--curve-band);
+  background-size: auto, auto, 3px 3px;
+  mask-image: none;
+}
+[data-palette="curve"] :is(.skin-blue-window, .focus-overlay) {
+  background-color: #08090b;
+  background-image: var(--curve-band);
+  background-size: auto, auto, 3px 3px;
+  color: #fafcff;
+}
+[data-palette="curve"] .skin-blue-window a.bg-card { background: #fafcff; color: #22262a; border: 1px solid #fafcff; box-shadow: 3px 3px 0 #153c8a; }
+[data-palette="curve"] .focus-overlay {
+  background-image: radial-gradient(ellipse 55% 60% at 50% 48%, rgb(8 9 11 / 0.94) 35%, rgb(8 9 11 / 0.55) 70%, transparent), var(--curve-band);
+  background-size: auto, auto, auto, 3px 3px;
+}
+[data-palette="curve"] .focus-actions .button.light { color: #fafcff; border-color: rgb(250 252 255 / 0.5); }
+[data-palette="curve"] .focus-actions .button.light:hover { border-color: #fafcff; }
+
+/* Boxes: flat grey, hard grey offset shadow. */
+[data-palette="curve"] :is(.planner-card, .summary-card, .feedback-card, .timeline-panel, .history-card, .wellbeing-card, .guide-prep-body, .guide-active, .insight-strip > div, .learning-panel, [data-slot="card"], .skin-window) {
+  background: #ededed;
+  color: #22262a;
+  border: 0;
+  box-shadow: 6px 6px 0 #5d6369;
+}
+[data-palette="curve"] :is(.panel-heading, .card-top) { color: #22262a; }
+[data-palette="curve"] :is(.session-mode, .sync-banner, .now-card, .rescue-details) {
+  background: #ffffff;
+  border: 1px solid #484d56;
+  box-shadow: inset 0.5px 0.5px 0 0.5px #484d56;
+}
+[data-palette="curve"] .now-card { border-left-width: 1px; }
+[data-palette="curve"] :is(.activity-card, .must-do-row) { background: #ffffff; border: 1px solid #aeb3bc; box-shadow: none; }
+[data-palette="curve"] :is(.mode-card, .source-options button) { background: #ededed; border: 1px solid #aeb3bc; box-shadow: 4px 4px 0 #aeb3bc; }
+[data-palette="curve"] :is(.mode-card.selected, .source-options button.selected) {
+  background: #ffffff;
+  border: 1px solid #1763fd;
+  box-shadow: 4px 4px 0 #153c8a;
+}
+
+/* Blue buttons with a dark-blue offset shadow. */
+[data-palette="curve"] :is(button.bg-primary, a.bg-primary, .button.dark) {
+  background: #1763fd;
+  color: #fafcff;
+  border: 1px solid #1763fd;
+  box-shadow: 3px 3px 0 #153c8a;
+  font-weight: 700;
+}
+[data-palette="curve"] :is(button.bg-primary, a.bg-primary, .button.dark):hover:not(:disabled) { background: #0f55e3; }
+[data-palette="curve"] :is(button.bg-primary, a.bg-primary, .button.dark):active:not(:disabled) { box-shadow: 1px 1px 0 #153c8a; transform: translate(2px, 2px); }
+
+/* Outline buttons, like the old network and wallet buttons. */
+[data-palette="curve"] :is(.activity-actions button, .must-do-heading button, .must-do-remove, .rating button, .rescue-choices button, .guide-duration button, .sync-banner button, .button.light, button.bg-card, a.bg-card, button.border-border, .reset-shortcut) {
+  background: transparent;
+  color: #22262a;
+  border: 1px solid #aeb3bc;
+  box-shadow: none;
+  font-weight: 700;
+}
+[data-palette="curve"] :is(.activity-actions button, .rating button, .rescue-choices button, .guide-duration button, .button.light, button.bg-card, a.bg-card):hover:not(:disabled) { border-color: #22262a; }
+[data-palette="curve"] :is(.activity-actions button.selected-action, .rating button.selected, .guide-duration button.selected) {
+  background: #1763fd;
+  color: #fafcff;
+  border-color: #1763fd;
+  box-shadow: 3px 3px 0 #153c8a;
+}
+
+/* Uppercase bold nav with a pale-blue active tab. */
+[data-palette="curve"] .site-header nav { background: transparent; border: 0; }
+[data-palette="curve"] :is(.site-header nav button, header nav a) { text-transform: uppercase; font-size: 14px; font-weight: 700; color: #22262a; }
+[data-palette="curve"] .site-header nav button.active { background: rgb(23 99 253 / 0.1); color: #1763fd; }
+[data-palette="curve"] .segmented { background: #e2e2e2; border: 1px solid #aeb3bc; }
+[data-palette="curve"] .segmented button { font-weight: 700; color: #5d6369; }
+[data-palette="curve"] .segmented button.selected { background: rgb(23 99 253 / 0.12); color: #1763fd; box-shadow: none; }
+[data-palette="curve"] .account-shell { background: #f2f2f2; border-bottom: 1px solid #aeb3bc; }
+[data-palette="curve"] .account-toggle { font-size: 14px; font-weight: 700; color: #22262a; }
+
+/* White inputs with a dark inset frame. */
+[data-palette="curve"] :is(.time-fields label, .must-do-row input, .guide-intention input, .text-field textarea, .edit-modal textarea, .account-panel input, [data-state="idle"]:has(> input), [data-state="focused"]:has(> input)) {
+  background: #ffffff;
+  border: 1px solid #484d56;
+  box-shadow: inset 0.5px 0.5px 0 0.5px #484d56;
+}
+
+/* Dark slate footer, full bleed. */
+[data-palette="curve"] footer {
+  background: #484d56;
+  color: #aeb3bc;
+  border-top: 0;
+  box-shadow: 0 0 0 100vmax #484d56;
+  clip-path: inset(0 -100vmax);
+}
+[data-palette="curve"] footer :is(strong, span.font-semibold, a) { color: #f2f2f2; }
+
+/* Pixel art defaults: only the Pilot 95 skin shows the desktop and the plane logo. */
+@layer components {
+  .pixel-desktop, .brand-plane { display: none; }
+  .pp-prop-blur { opacity: 0; }
+}
+
+/* ------------------------------------------------------------------ */
+/* Pilot 95 skin: a modern Windows 95 — bevelled windows with title    */
+/* bars, a pixel desktop of sky, clouds and hills, and the plane logo. */
+/* One typeface per sentence: pixel display for headings and controls, */
+/* Tahoma for reading text.                                            */
+/* ------------------------------------------------------------------ */
+
+[data-palette="pilot95"] {
+  --px-face: #d6d3c9;
+  --px-face-light: #e6e3da;
+  --px-hi: #fbfaf6;
+  --px-lo: #e9e6dd;
+  --px-shade: #8d8a80;
+  --px-dark: #1d2125;
+  --px-title: linear-gradient(90deg, #2c4f7c, #4f78a1);
+  --px-sky: linear-gradient(180deg, #6e98bf 0 12%, #7ba2c5 12% 24%, #89acca 24% 36%, #98b7d1 36% 48%, #a9c3d9 48% 60%, #bcd1e1 60% 72%, #cfdde5 72% 100%);
+  --px-raised: inset -1px -1px var(--px-dark), inset 1px 1px var(--px-lo), inset -2px -2px var(--px-shade), inset 2px 2px var(--px-hi);
+  --px-sunken: inset 1px 1px var(--px-shade), inset -1px -1px var(--px-hi), inset 2px 2px var(--px-dark), inset -2px -2px var(--px-lo);
+  --px-green-raised: inset -1px -1px #1f3416, inset 1px 1px #9cc27f, inset -2px -2px #3e6329, inset 2px 2px #78a858;
+  --px-green-sunken: inset 1px 1px #1f3416, inset -1px -1px #78a858, inset 2px 2px #3e6329;
+  --px-drop: 0 14px 30px -16px rgb(25 45 70 / 0.5);
+  --px-font: var(--font-pixel), Tahoma, Verdana, sans-serif;
+  --px-text: Tahoma, Verdana, "Segoe UI", sans-serif;
+}
+
+[data-palette="pilot95"] body { background: var(--px-sky); font-family: var(--px-text); }
+[data-palette="pilot95"] *:not(.progress-ring, .progress-ring > span, .breathing-orb),
+[data-palette="pilot95"] *::before,
+[data-palette="pilot95"] *::after { border-radius: 0 !important; }
+[data-palette="pilot95"] ::selection { background: #2c5d8f; color: #ffffff; }
+[data-palette="pilot95"] :is(.ambient-glow, .dot-grid) { display: none; }
+[data-palette="pilot95"] .bg-card\/40 { background: transparent; border-color: transparent; }
+[data-palette="pilot95"] :is(header, .site-header) { border-bottom-color: transparent; }
+
+/* Type: one face per sentence. Highlight words change color, never font. */
+[data-palette="pilot95"] :is(h1, h2, h3, h4, .brand, button, a.select-none, legend, summary, nav a, .uppercase, .eyebrow, .field-title, .card-top, .account-toggle, .focus-clock, .now-time, .guide-timer, .activity-number, [data-slot="card-title"]) {
+  font-family: var(--px-font);
+  letter-spacing: 0;
+}
+[data-palette="pilot95"] :is(h1, h2) { font-weight: 500; line-height: 1.05; }
+[data-palette="pilot95"] #heroTitle { font-size: clamp(2.6rem, 5.6vw, 4.6rem); }
+[data-palette="pilot95"] :is(.intro h1, .wellbeing-intro h1) { font-size: clamp(2.4rem, 4.4vw, 3.8rem); }
+[data-palette="pilot95"] :is(.session-heading h1, .history-head h1, .guide-prep h1, .guide-active-main h1) { font-size: clamp(2.2rem, 4vw, 3.4rem); }
+[data-palette="pilot95"] .focus-content h2 { font-size: clamp(2rem, 4.4vw, 3.2rem); }
+[data-palette="pilot95"] h2.text-4xl { font-size: clamp(2rem, 3.4vw, 2.75rem); }
+[data-palette="pilot95"] :is(.uppercase, .eyebrow, .field-title, .card-top) { letter-spacing: 0.06em; }
+[data-palette="pilot95"] :is(.font-serif, em, .italic, .side-quote p) { font-family: inherit; font-style: normal; font-weight: inherit; letter-spacing: inherit; }
+[data-palette="pilot95"] :is(input, textarea, select) { font-family: var(--px-text); }
+[data-palette="pilot95"] [data-slot="card-header"] > .font-serif { font-family: var(--px-font); }
+
+/* The desktop: banded sky, pixel clouds, hills and the plane, fixed behind every page. */
+[data-palette="pilot95"] .pixel-desktop {
+  display: block;
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+  background: var(--px-hills) center bottom / max(100vw, 1200px) auto no-repeat, var(--px-sky);
+}
+[data-palette="pilot95"] .px-cloud { position: absolute; height: auto; }
+[data-palette="pilot95"] .px-cloud-1 { width: 160px; top: 16vh; left: 2vw; }
+[data-palette="pilot95"] .px-cloud-2 { width: 84px; top: 27vh; left: 31vw; }
+[data-palette="pilot95"] .px-cloud-3 { width: 120px; top: 19vh; left: 63vw; }
+[data-palette="pilot95"] .px-cloud-4 { width: 70px; top: 36vh; right: 4vw; }
+[data-palette="pilot95"] .px-flight { position: absolute; top: 6vh; right: 24vw; animation: px-fly-in 2.6s steps(26, end) backwards; }
+[data-palette="pilot95"] .px-plane { display: block; width: 120px; height: auto; animation: px-bob 4.8s steps(1, end) 2.6s infinite; }
+[data-palette="pilot95"] .px-flight .pp-prop-full { animation: px-prop-full 0.2s steps(1, end) 13; }
+[data-palette="pilot95"] .px-flight .pp-prop-blur { animation: px-prop-blur 0.2s steps(1, end) 13; }
+[data-palette="pilot95"] .px-trail { position: absolute; right: 100%; top: 32px; display: flex; align-items: center; gap: 10px; margin-right: 8px; }
+[data-palette="pilot95"] .px-trail i { display: block; height: 5px; background: #f4f3ee; opacity: 0; animation: px-trail 2.6s steps(13, end) backwards; }
+[data-palette="pilot95"] .px-trail i:nth-child(1) { width: 5px; animation-duration: 1.8s; }
+[data-palette="pilot95"] .px-trail i:nth-child(2) { width: 10px; animation-duration: 2.2s; }
+[data-palette="pilot95"] .px-trail i:nth-child(3) { width: 15px; }
+
+/* The plane is the logo. */
+[data-palette="pilot95"] .brand-mark { width: auto; height: auto; background: none; box-shadow: none; }
+[data-palette="pilot95"] .brand-glyph { display: none; }
+[data-palette="pilot95"] .brand-plane { display: block; width: 48px; height: auto; }
+[data-palette="pilot95"] footer .brand-plane { width: 24px; }
+[data-palette="pilot95"] .brand:hover .brand-plane { animation: px-hop 0.4s steps(2, end); }
+
+/* Windows: raised frame, soft modern drop shadow, a title bar with the plane icon and controls. */
+[data-palette="pilot95"] :where(.planner-card, .summary-card, .feedback-card, .timeline-panel, .history-card, .wellbeing-card, .guide-prep-body, .guide-active, .empty-state, .learning-panel, .skin-window, .skin-blue-window, [data-slot="card"], .focus-content, [role="dialog"][aria-modal="true"]:not(.focus-overlay), .dev-popover) {
+  position: relative;
+  background: var(--px-face);
+  color: var(--foreground);
+  border: 0;
+  box-shadow: var(--px-raised), var(--px-drop);
+}
+[data-palette="pilot95"] :where(.planner-card, .summary-card, .feedback-card, .timeline-panel, .history-card, .wellbeing-card, .guide-prep-body, .guide-active, .empty-state, .learning-panel, .skin-window, .skin-blue-window, [data-slot="card"], .focus-content, [role="dialog"][aria-modal="true"]:not(.focus-overlay)) { animation: px-win-open 0.2s steps(4, end) backwards; }
+[data-palette="pilot95"] [role="dialog"][aria-modal="true"]:not(.focus-overlay) { animation: none; padding-top: 25px; }
+[data-palette="pilot95"] .skin-blue-window { color: var(--foreground); }
+[data-palette="pilot95"] :where(.planner-card, .summary-card, .feedback-card, .timeline-panel, .history-card, .wellbeing-card, .guide-prep-body, .guide-active, .empty-state, .learning-panel, .skin-window, .skin-blue-window, [data-slot="card"], .focus-content, [role="dialog"][aria-modal="true"]:not(.focus-overlay))::before {
+  content: "autopilot";
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  right: 3px;
+  z-index: 1;
+  height: 22px;
+  padding: 0 60px 0 34px;
+  background: var(--px-plane) 5px 50% / 24px 13px no-repeat, var(--px-controls) right 3px center / 50px 14px no-repeat, var(--px-title);
+  color: #ffffff;
+  font: 600 12px/22px var(--px-font);
+  letter-spacing: 0.02em;
+  text-align: left;
+  text-transform: none;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+}
+[data-palette="pilot95"] .planner-card::before { content: "New plan"; }
+[data-palette="pilot95"] .timeline-panel::before { content: "Timeline"; }
+[data-palette="pilot95"] .summary-card::before { content: "At a glance"; }
+[data-palette="pilot95"] .feedback-card::before { content: "Check-in"; }
+[data-palette="pilot95"] .history-card::before { content: "Saved plan"; }
+[data-palette="pilot95"] :is(.wellbeing-card, .guide-prep-body)::before { content: "Reset"; }
+[data-palette="pilot95"] .guide-active::before { content: "Reset in progress"; }
+[data-palette="pilot95"] .empty-state::before { content: "Your days"; }
+[data-palette="pilot95"] .learning-panel::before { content: "Personalization"; }
+[data-palette="pilot95"] .skin-window::before { content: "Today's plan"; }
+[data-palette="pilot95"] .focus-content::before { content: "Focus"; }
+[data-palette="pilot95"] [role="dialog"][aria-modal="true"]:not(.focus-overlay)::before { content: "Edit activity"; }
+[data-palette="pilot95"] [data-window-title]::before { content: attr(data-window-title); }
+[data-palette="pilot95"] :is(.planner-card, .timeline-panel) { padding-top: 46px; }
+[data-palette="pilot95"] :is(.summary-card, .feedback-card, .history-card, .wellbeing-card, .guide-active) { padding-top: 44px; }
+[data-palette="pilot95"] .guide-prep-body { padding-top: 54px; }
+[data-palette="pilot95"] .learning-panel { padding-top: 36px; }
+[data-palette="pilot95"] [data-slot="card"] { padding-top: 38px; }
+[data-palette="pilot95"] .skin-window { padding-top: 25px; }
+/* The painted close box in the edit dialog's title bar is the real close button. */
+[data-palette="pilot95"] [role="dialog"][aria-modal="true"]:not(.focus-overlay) > button:last-child {
+  top: 7px;
+  right: 6px;
+  z-index: 2;
+  width: 16px;
+  height: 14px;
+  background: transparent;
+  box-shadow: none;
+  color: transparent;
+}
+
+/* Insets inside windows. */
+[data-palette="pilot95"] :is(.activity-card, .must-do-row, .rescue-details) { background: #f4f2ec; border: 1px solid var(--px-shade); box-shadow: inset 1px 1px #ffffff; }
+[data-palette="pilot95"] .activity-row.is-done .activity-card { background: #e4ecd9; }
+[data-palette="pilot95"] :is(.now-card, .insight-strip > div) { background: #fbfaf6; border: 0; box-shadow: var(--px-sunken); }
+[data-palette="pilot95"] :is(.session-mode, .sync-banner) { background: var(--px-face); border: 0; box-shadow: var(--px-raised), var(--px-drop); }
+
+/* Buttons: raised silver, sunken when pressed or selected. */
+[data-palette="pilot95"] :is(.activity-actions button, .must-do-heading button, .must-do-remove, .rating button, .rescue-choices button, .guide-duration button, .sync-banner button, .button.light, button.bg-card, a.bg-card, button.border-border, .reset-shortcut, .source-options button, .focus-close, .mode-card, .skin-chip, .segmented button, .site-header nav button) {
+  background: var(--px-face);
+  color: var(--foreground);
+  border: 0;
+  box-shadow: var(--px-raised);
+}
+[data-palette="pilot95"] .skin-chip.absolute { box-shadow: var(--px-raised), var(--px-drop); }
+[data-palette="pilot95"] :is(.activity-actions button, .must-do-heading button, .rating button, .rescue-choices button, .guide-duration button, .button.light, button.bg-card, a.bg-card, .reset-shortcut, .source-options button, .mode-card, .segmented button, .site-header nav button):hover:not(:disabled) { background: var(--px-face-light); }
+[data-palette="pilot95"] :is(.activity-actions button, .must-do-heading button, .must-do-remove, .rating button, .rescue-choices button, .guide-duration button, .button.light, button.bg-card, a.bg-card, .reset-shortcut, .source-options button, .focus-close, .mode-card, .segmented button, .site-header nav button):active:not(:disabled),
+[data-palette="pilot95"] :is(.activity-actions button.selected-action, .rating button.selected, .guide-duration button.selected, .segmented button.selected, .site-header nav button.active, .source-options button.selected, .mode-card.selected) {
+  background: var(--px-face-light);
+  box-shadow: var(--px-sunken);
+}
+[data-palette="pilot95"] .activity-actions button.selected-action { color: #3e6329; font-weight: 700; }
+[data-palette="pilot95"] .mode-card.selected { outline: 1px dotted var(--px-dark); outline-offset: -6px; }
+[data-palette="pilot95"] :is(.segmented, .site-header nav) { gap: 4px; padding: 0; background: transparent; border: 0; }
+[data-palette="pilot95"] .site-header nav button.active .nav-count { background: var(--secondary); color: #ffffff; }
+
+/* Primary actions: a grass-green raised button. */
+[data-palette="pilot95"] :is(button.bg-primary, a.bg-primary, .button.dark) { background: #5a8a3c; color: #ffffff; border: 0; box-shadow: var(--px-green-raised); }
+[data-palette="pilot95"] :is(button.bg-primary, a.bg-primary, .button.dark):hover:not(:disabled) { background: #629643; }
+[data-palette="pilot95"] :is(button.bg-primary, a.bg-primary, .button.dark):active:not(:disabled) { box-shadow: var(--px-green-sunken); }
+[data-palette="pilot95"] .mode-card.selected .mode-check { background: #5a8a3c; }
+
+/* Fields: sunken white wells. */
+[data-palette="pilot95"] :is(.time-fields label, .must-do-row input, .guide-intention input, .text-field textarea, .edit-modal textarea, .account-panel input, [data-state="idle"]:has(> input), [data-state="focused"]:has(> input)) {
+  background: #fbfaf6;
+  border: 0;
+  box-shadow: var(--px-sunken);
+}
+[data-palette="pilot95"] :is(.time-fields label:focus-within, [data-state="focused"]:has(> input)) { outline: 1px dotted var(--px-dark); outline-offset: 2px; }
+[data-palette="pilot95"] input[type="checkbox"] { appearance: none; flex: none; width: 15px; height: 15px; margin: 0; background: #fbfaf6; box-shadow: var(--px-sunken); cursor: pointer; }
+[data-palette="pilot95"] input[type="checkbox"]:checked { background: var(--px-check) center / 7px 7px no-repeat, #fbfaf6; }
+[data-palette="pilot95"] button:focus-visible { outline: 1px dotted var(--px-dark); outline-offset: -5px; }
+[data-palette="pilot95"] a:focus-visible { outline: 1px dotted var(--px-dark); outline-offset: 2px; }
+
+/* Menu bar, taskbar footer and scrollbars. */
+[data-palette="pilot95"] .account-shell { background: var(--px-face); border: 0; box-shadow: inset 0 1px var(--px-hi), inset 0 -1px var(--px-shade); }
+[data-palette="pilot95"] footer {
+  position: relative;
+  z-index: 1;
+  background: var(--px-face);
+  color: var(--foreground);
+  border: 0;
+  border-top: 2px solid var(--px-hi);
+  border-image: linear-gradient(var(--px-hi), var(--px-hi)) 1 / 2px 0 0 0 / 0 100vmax;
+  box-shadow: 0 0 0 100vmax var(--px-face);
+  clip-path: inset(0 -100vmax);
+}
+html[data-palette="pilot95"]::-webkit-scrollbar { width: 16px; height: 16px; }
+html[data-palette="pilot95"]::-webkit-scrollbar-track { background: repeating-conic-gradient(#d6d3c9 0 25%, #fbfaf6 0 50%) 0 0 / 2px 2px; }
+html[data-palette="pilot95"]::-webkit-scrollbar-thumb { background: #d6d3c9; box-shadow: inset -1px -1px #1d2125, inset 1px 1px #e9e6dd, inset -2px -2px #8d8a80, inset 2px 2px #fbfaf6; }
+
+/* Progress, loading and the focus view. */
+[data-palette="pilot95"] .guide-progress { height: 18px; padding: 3px; background: #fbfaf6; box-shadow: var(--px-sunken); }
+[data-palette="pilot95"] .guide-progress span { background: repeating-linear-gradient(90deg, var(--secondary) 0 9px, transparent 9px 11px); }
+[data-palette="pilot95"] .progress-ring span { background: var(--px-face); }
+[data-palette="pilot95"] .loading-state > span:first-child { color: transparent; background: var(--px-hourglass) center / 20px 22px no-repeat; box-shadow: none; animation: px-hourglass 1.6s steps(1, end) infinite; }
+[data-palette="pilot95"] .focus-overlay {
+  background: var(--px-hills) center bottom / max(100vw, 1200px) auto no-repeat, var(--px-sky);
+  color: var(--foreground);
+}
+[data-palette="pilot95"] .focus-content { padding: 48px clamp(18px, 4vw, 40px) 32px; }
+[data-palette="pilot95"] .focus-content :is(.eyebrow, .focus-description, .focus-status, .focus-progress, .focus-secondary button) { color: var(--muted-foreground); }
+[data-palette="pilot95"] .focus-content .eyebrow::before { background: var(--secondary); }
+[data-palette="pilot95"] .focus-mark { width: 72px; height: 39px; color: transparent; background: var(--px-plane) center / 72px 39px no-repeat; }
+[data-palette="pilot95"] .focus-close { color: var(--foreground); }
+
+@media (max-width: 600px) {
+  [data-palette="pilot95"] .px-flight { top: 12vh; right: 5vw; }
+  [data-palette="pilot95"] .px-plane { width: 72px; }
+  [data-palette="pilot95"] .px-trail { top: 19px; gap: 6px; }
+  [data-palette="pilot95"] :is(.px-cloud-2, .px-cloud-3) { display: none; }
+  [data-palette="pilot95"] .brand-plane { width: 36px; }
+}
+
+@keyframes px-win-open { from { scale: 0.94; opacity: 0; } }
+@keyframes px-fly-in { from { translate: -78vw 7vh; } }
+@keyframes px-bob { 50% { translate: 0 5px; } }
+@keyframes px-prop-full { 50% { opacity: 0; } }
+@keyframes px-prop-blur { 0% { opacity: 1; } 50% { opacity: 0; } }
+@keyframes px-trail { 0%, 80% { opacity: 0.85; } 100% { opacity: 0; } }
+@keyframes px-hop { 50% { translate: 2px -2px; } }
+@keyframes px-hourglass { 0%, 60% { rotate: 0deg; } 70% { rotate: 90deg; } 80%, 100% { rotate: 180deg; } }
 
 /* ------------------------------------------------------------------ */
 /* Responsive                                                          */
