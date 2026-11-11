@@ -1,8 +1,8 @@
 'use client';
 import { useState, type FormEvent } from 'react';
 import { getAuthClient, type Account } from '../hooks/use-account';
-export default function AccountPanel({account}: {account: Account}) {
-  const [open,setOpen] = useState(false);
+export default function AccountPanel({account, defaultOpen = false}: {account: Account; defaultOpen?: boolean}) {
+  const [open,setOpen] = useState(defaultOpen);
   const [action,setAction] = useState<'signin'|'signup'|'reset'>('signin');
   const [email,setEmail] = useState(''); const [password,setPassword] = useState('');
   const [busy,setBusy] = useState(false);

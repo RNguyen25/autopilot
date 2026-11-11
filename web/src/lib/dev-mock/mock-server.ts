@@ -3,7 +3,7 @@ import { AccountError } from '../account-api';
 import type { Me, Preferences, SavedPlan, Session } from '../product-types';
 import type { Comment, FollowProfile, Post, PostCard, PostDraft, SocialProfile } from '../social-api';
 import { MOCK_USERS, SEED_COMMENTS, SEED_FOLLOWS, SEED_LIKES, seedPosts } from './mock-data';
-import type { MockInit } from './mock-mode';
+import { localUserId, type MockInit } from './mock-mode';
 
 /*
  * An in-browser stand-in for the Go API and Supabase, used only in mock mode.
@@ -71,8 +71,9 @@ export function resetMockData() {
 }
 
 function viewerFrom(token: string) {
-  const id = token.startsWith('mock.') ? token.slice(5) : '';
-  if (!MOCK_USERS.some((user) => user.id === id)) fail(401, 'Sign in again to use account storage.');
+  const localId = localUserId(token);
+  const id = localId || (token.startsWith('mock.') ? token.slice(5) : '');
+  if (!localId && !MOCK_USERS.some((user) => user.id === id)) fail(401, 'Sign in again to use account storage.');
   return id;
 }
 const requireHandle = (store: Store, uid: string, action: string) => store.profiles[uid] ?? fail(409, `Pick a handle before ${action}.`);
@@ -111,7 +112,7 @@ async function photoFrom(blob: Blob) {
   return photo;
 }
 
-export async function handleMock(path: string, token: string, init: MockInit): Promise<unknown> {
+export async function handleMock(path: string, token: string, init: MockInit, signal: AbortSignal): Promise<unknown> {
   if (path === '/groups' || path.startsWith('/groups/')) return handleMockGroups(path, token, init.method ?? 'GET', (init.json ?? {}) as Record<string, unknown>);
   const store = load();
   const uid = viewerFrom(token);
@@ -214,6 +215,7 @@ export async function handleMock(path: string, token: string, init: MockInit): P
         draft = JSON.parse(String(init.form.get('post')));
         const file = init.form.get('photo');
         if (file instanceof Blob) photo = await photoFrom(file);
+        signal.throwIfAborted();
       }
       const record: PostRecord = { id: crypto.randomUUID(), user_id: uid, kind: draft.kind, stage: draft.stage, template: draft.template, caption: draft.caption.trim().slice(0, 2200), card: draft.card as PostCard, photo, created_at: iso(Date.now()) };
       store.posts.unshift(record);

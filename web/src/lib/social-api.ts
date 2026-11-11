@@ -1,5 +1,5 @@
 import { API, AccountError } from './account-api';
-import { MOCK_MODE, mockRequest } from './dev-mock/mock-mode';
+import { MOCK_DATA_MODE, mockRequest } from './dev-mock/mock-mode';
 import type { DayMode } from './local-planner';
 
 export type PostKind = 'block' | 'day';
@@ -32,7 +32,7 @@ export type PostDraft = { kind: PostKind; stage: PostStage; template: PostTempla
 /** Like accountRequest, but social conflicts (a taken handle, a missing one) keep the server's own message. */
 async function socialRequest<T>(path: string, token: string, signal: AbortSignal, init: { method?: string; json?: unknown; form?: FormData } = {}): Promise<T> {
   // Dev builds without Supabase answer from the in-browser mock instead.
-  if (MOCK_MODE) return mockRequest<T>(path, token, init);
+  if (MOCK_DATA_MODE) return mockRequest<T>(path, token, init, signal);
   const timeout = AbortSignal.timeout(init.form ? 45000 : 20000);
   let response: Response;
   try {

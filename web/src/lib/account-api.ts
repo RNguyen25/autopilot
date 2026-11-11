@@ -1,10 +1,15 @@
 import type { Me, Preferences, SavedPlan, Session } from './product-types';
-import { MOCK_MODE, mockRequest } from './dev-mock/mock-mode';
+import { MOCK_DATA_MODE, mockRequest } from './dev-mock/mock-mode';
 export const API = (process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:8080').replace(/\/+$/, '');
 export class AccountError extends Error { constructor(message: string, public status: number) { super(message); } }
 export async function accountRequest<T>(path: string, token: string, signal: AbortSignal, method = 'GET', body?: unknown): Promise<T> {
-  // Dev builds without Supabase answer from the in-browser mock instead.
-  if (MOCK_MODE) return mockRequest<T>(path, token, { method, json: body });
+  // Local-data mode keeps personal account features in this browser.
+  if (MOCK_DATA_MODE) return mockRequest<T>(path, token, { method, json: body }, signal);
+  return remoteAccountRequest<T>(path, token, signal, method, body);
+}
+
+/** Cloud requests retain Supabase's user token and database access rules. */
+export async function remoteAccountRequest<T>(path: string, token: string, signal: AbortSignal, method = 'GET', body?: unknown): Promise<T> {
   const timeout = AbortSignal.timeout(20000);
   let response: Response;
   try { response = await fetch(API + path, { method, headers: { Authorization: `Bearer ${token}`, ...(body ? { 'Content-Type': 'application/json' } : {}) }, body: body ? JSON.stringify(body) : undefined, signal: AbortSignal.any([signal, timeout]), cache: 'no-store' }); }

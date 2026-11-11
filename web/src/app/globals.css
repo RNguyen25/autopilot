@@ -1542,3 +1542,53 @@ div:has(> .brut-modal) { margin-block: auto; }
   .group-toolbar .button { padding: 0 12px; font-size: 11px; }
   .group-assignees label { max-width: 100%; }
 }
+
+.group-demo-person { display:flex; align-items:center; gap:12px; margin:0 0 24px; font-size:14px; font-weight:600; }
+.group-demo-person select { min-height:44px; padding:8px 12px; border:2px solid var(--ink); color:var(--ink); background:var(--paper); }
+
+/* Groups share the planner's bold, tactile visual language. */
+@layer components {
+  .groups-heading h1.disp { margin: 26px 0 24px; font-size: clamp(54px, 6.6vw, 104px); line-height: .9; letter-spacing: .012em; }
+  .groups-heading > p:last-child { max-width: 500px; color: var(--ink); font-size: 17px; font-weight: 500; }
+  .group-card { border: 5px solid var(--ink); border-radius: 0; box-shadow: 12px 12px 0 var(--sh); background: var(--paper); color: var(--ink); }
+  .group-card h2, .group-list h2, .group-empty h3 { font-family: var(--font-display); font-weight: 900; text-transform: uppercase; letter-spacing: .012em; line-height: .95; }
+  .group-card h2 { font-size: 40px; }
+  .group-card > p:not(.eyebrow), .group-sharing > div > p:last-child:not(.eyebrow), .group-share-hint { color: var(--ink); font-size: 14px; line-height: 1.5; }
+  .group-card label, .group-card legend, .group-field-title { font-family: var(--font-mono); font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; }
+  .group-card input:not([type=checkbox]), .group-card textarea, .group-card select { border: 3px solid var(--ink); border-radius: 0; background: var(--paper); color: var(--ink); font-size: 14px; }
+  .group-card input:focus, .group-card textarea:focus, .group-card select:focus { outline: 3px solid var(--hot); outline-offset: 2px; }
+  .group-mode-grid { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 14px; margin: 14px 7px 7px 0; }
+  .group-mode-grid .mode-card { min-height: 122px; padding: 10px; }
+  .group-mode-grid .mode-top { margin-bottom: 10px; }
+  .group-mode-grid .mode-symbol { width: 36px; height: 36px; font-size: 19px; }
+  .group-mode-grid .mode-card strong { font-size: 20px; }
+  .group-source, .group-invite-copy, .group-conflict { border: 3px solid var(--ink); border-radius: 0; background: var(--pop); color: var(--ink); }
+  .group-replace-note { margin-top: 24px; }
+  .group-source > span, .group-invite-copy small { color: var(--ink); }
+  .group-text-button { color: var(--ink); font-family: var(--font-mono); font-weight: 700; }
+  .group-list-heading h2 { font-size: 30px; }
+  .group-list-heading h2 > span { border: 3px solid var(--ink); border-radius: 0; background: var(--pop); }
+  .group-share-hint { margin: 0 0 18px; }
+  .group-list-item { border: 4px solid var(--ink); border-radius: 0; box-shadow: 6px 6px 0 var(--ink); background: var(--paper); color: var(--ink); transition: transform .2s, box-shadow .2s; }
+  .group-list-item:hover { border-color: var(--ink); transform: translate(-2px,-2px); box-shadow: 8px 8px 0 var(--ink); }
+  .group-list-item strong { font-family: var(--font-display); font-weight: 900; font-size: 24px; text-transform: uppercase; }
+  .group-list-item small { color: var(--ink); }
+  .group-symbol, .group-block-number { border: 3px solid var(--ink); border-radius: 0; background: var(--pop); color: var(--ink); }
+  .group-empty { border: 4px dashed var(--ink); border-radius: 0; background: var(--paper); }
+  .group-empty > span { color: var(--hot); }
+  .group-empty h3 { font-size: 26px; }
+  .group-members > span, .group-assignees label, .group-save-state { border: 2px solid var(--ink); border-radius: 0; color: var(--ink); background: var(--paper); }
+  .group-save-state.dirty, .group-assignees label:has(input:checked) { border-color: var(--ink); color: var(--ink); background: var(--pop); }
+  .group-block { border-top: 3px solid var(--ink); }
+  .group-save-bar, .group-danger { border-top: 3px solid var(--ink); }
+  .group-validation { border: 3px solid var(--ink); border-radius: 0; background: var(--pop); }
+  .group-share-plan { margin-top: 12px; }
+}
+@media (max-width: 600px) {
+  .groups-heading h1.disp { font-size: clamp(48px, 12vw, 68px); }
+  .group-card { box-shadow: 8px 8px 0 var(--sh); }
+  .group-card h2 { font-size: 32px; }
+  .group-mode-grid { gap: 12px; }
+  .group-mode-grid .mode-card strong { font-size: 18px; }
+  .group-demo-person { flex-wrap: wrap; }
+}

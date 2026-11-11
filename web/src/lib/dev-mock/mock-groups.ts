@@ -3,6 +3,7 @@ import { groupSummary, type Group, type GroupResult } from '../group-api';
 import { timeToMinutes } from '../local-planner';
 import type { Session } from '../product-types';
 import { MOCK_USERS } from './mock-data';
+import { localUserId } from './mock-mode';
 
 const KEY = 'autopilot-local-groups-v1';
 type Invite = { token: string; expires: string };
@@ -37,8 +38,9 @@ export function resetLocalGroups() { localStorage.removeItem(KEY); }
 
 /** Working local groups, shared by mock accounts and tabs in this browser. */
 export function handleMockGroups(path: string, token: string, method: string, body: Record<string, unknown>): unknown {
-  const uid = token.startsWith('mock.') ? token.slice(5) : '';
-  if (!MOCK_USERS.some(user => user.id === uid)) fail(401, 'Choose an account to use groups.');
+  const localId = localUserId(token);
+  const uid = localId || (token.startsWith('mock.') ? token.slice(5) : '');
+  if (!localId && !MOCK_USERS.some(user => user.id === uid)) fail(401, 'Choose an account to use groups.');
   // Read on every request so other tabs and account switches see the latest save.
   const raw = localStorage.getItem(KEY);
   const store: Store = raw ? JSON.parse(raw) : { groups: {}, invites: {} };
