@@ -1,3 +1,4 @@
+import { handleMockGroups, resetLocalGroups } from './mock-groups';
 import { AccountError } from '../account-api';
 import type { Me, Preferences, SavedPlan, Session } from '../product-types';
 import type { Comment, FollowProfile, Post, PostCard, PostDraft, SocialProfile } from '../social-api';
@@ -66,7 +67,7 @@ function save() {
 /** Clears every mock post, comment, follow, plan and handle, back to the seed. */
 export function resetMockData() {
   memory = null;
-  try { localStorage.removeItem(STORE_KEY); } catch { /* storage unavailable */ }
+  try { localStorage.removeItem(STORE_KEY); resetLocalGroups(); } catch { /* storage unavailable */ }
 }
 
 function viewerFrom(token: string) {
@@ -111,6 +112,7 @@ async function photoFrom(blob: Blob) {
 }
 
 export async function handleMock(path: string, token: string, init: MockInit): Promise<unknown> {
+  if (path === '/groups' || path.startsWith('/groups/')) return handleMockGroups(path, token, init.method ?? 'GET', (init.json ?? {}) as Record<string, unknown>);
   const store = load();
   const uid = viewerFrom(token);
   const method = init.method ?? 'GET';

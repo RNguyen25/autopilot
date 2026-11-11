@@ -18,14 +18,24 @@ export default function GroupsPage() {
   const account=useAccount();
   const [invite,setInvite]=useState('');
   useEffect(()=>{
+    if(account.ready&&account.mock&&!account.auth){
+      void import('@/lib/dev-mock/mock-auth').then(({mockAuth})=>{if(!mockAuth.current())mockAuth.signIn('d0c0ffee-0000-4000-8000-000000000001');});
+    }
+  },[account.ready,account.mock,account.auth]);
+  useEffect(()=>{
+    const readInvite=()=>{
     const value=new URLSearchParams(window.location.hash.slice(1)).get('invite');
     let pending=value ?? '';
     try {if(value)sessionStorage.setItem(GROUP_INVITE_KEY,value);else pending=sessionStorage.getItem(GROUP_INVITE_KEY)??'';}catch{/* An open invite remains usable without browser storage. */}
     if(value)window.history.replaceState(null,'',window.location.pathname+window.location.search);
     queueMicrotask(()=>setInvite(pending));
+    };
+    readInvite();
+    window.addEventListener('hashchange',readInvite);
+    return ()=>window.removeEventListener('hashchange',readInvite);
   },[]);
   function clearInvite(){setInvite('');try{sessionStorage.removeItem(GROUP_INVITE_KEY);}catch{}}
-  return <>{MOCK_MODE?<Suspense fallback={<div className="account-shell"/>}><MockAccountPanel account={account}/></Suspense>:<AccountPanel account={account}/>}<div className="app-shell groups-shell"><header className="site-header"><Link className="brand" href="/plan"><BrandMark className="brand-icon"/>autopilot<span className="brand-dot">.</span></Link><nav aria-label="Main navigation"><Link href="/plan">Plan</Link><Link href="/groups" aria-current="page" className="active">Groups</Link></nav><span className="header-status"><i/> Better together</span></header><main className="groups-main"><div className="groups-heading"><p className="eyebrow">MAKE ROOM FOR YOUR PEOPLE</p><h1>Good days, together<span>.</span></h1><p>One shared schedule. Everyone can shape it.</p></div>{!account.ready?<p role="status">Loading your account…</p>:account.mock?<section className="group-card group-welcome"><h2>Groups need a connected account.</h2><p>Shared schedules are available after Supabase accounts are configured. Local demo accounts work in the planner.</p><Link className="button light" href="/plan">Back to planner</Link></section>:account.auth?<GroupsWorkspace key={account.auth.user.id} uid={account.auth.user.id} token={account.auth.access_token} invite={invite} clearInvite={clearInvite}/>:<section className="group-card group-welcome"><span className="group-symbol" aria-hidden="true">✺</span><h2>{invite?'You have a group invitation.':'A little planning. More time together.'}</h2><p>{invite?'Sign in above, then choose a display name and join. Your invitation will be waiting here.':'Sign in above to create a group or open an invitation from a friend. Shared schedules stay with your account.'}</p><Link className="button light" href="/plan">Make a personal plan</Link></section>}</main><footer className="group-footer">A shared plan, with room for everyone.</footer></div></>;
+  return <>{MOCK_MODE?<Suspense fallback={<div className="account-shell"/>}><MockAccountPanel account={account}/></Suspense>:<AccountPanel account={account}/>}<div className="app-shell groups-shell"><header className="site-header"><Link className="brand" href="/plan"><BrandMark className="brand-icon"/>autopilot<span className="brand-dot">.</span></Link><nav aria-label="Main navigation"><Link href="/plan">Plan</Link><Link href="/groups" aria-current="page" className="active">Groups</Link></nav><span className="header-status"><i/> Better together</span></header><main className="groups-main"><div className="groups-heading"><p className="eyebrow">MAKE ROOM FOR YOUR PEOPLE</p><h1>Good days, together<span>.</span></h1><p>One shared schedule. Everyone can shape it.</p></div>{account.mock&&<p className="group-notice">Local groups are saved in this browser. Use Dev login to switch people and open invitation links in this same browser profile.</p>}{!account.ready?<p role="status">Loading your account…</p>:account.mock&&!account.auth?<p role="status">Opening your local groups…</p>:account.auth?<GroupsWorkspace key={account.auth.user.id} uid={account.auth.user.id} token={account.auth.access_token} invite={invite} clearInvite={clearInvite}/>:<section className="group-card group-welcome"><span className="group-symbol" aria-hidden="true">✺</span><h2>{invite?'You have a group invitation.':'A little planning. More time together.'}</h2><p>{invite?'Sign in above, then choose a display name and join. Your invitation will be waiting here.':'Sign in above to create a group or open an invitation from a friend.'}</p><Link className="button light" href="/plan">Make a personal plan</Link></section>}</main><footer className="group-footer">A shared plan, with room for everyone.</footer></div></>;
 }
 
 function GroupsWorkspace({uid,token,invite,clearInvite}:{uid:string;token:string;invite:string;clearInvite:()=>void}) {
