@@ -1,9 +1,7 @@
 # Account storage
 
 Apply SQL files in `migrations/` in timestamp order to a Supabase project
-with asymmetric Auth signing keys (ES256 or RS256). The migration uses no
-privileged runtime function or service-role key. It enables owner-only RLS on
-all three tables and explicitly grants authenticated Data API access. Saved
+with asymmetric Auth signing keys (ES256 or RS256). Runtime requests use the user JWT and publishable key, with no service-role key. Personal tables use owner-only RLS; group tables use membership RLS. Explicit grants restrict table access. Saved
 activities must continuously fill their block, which can span 15–480 minutes.
 
 Set the API's `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, and explicit
@@ -45,3 +43,56 @@ cd api
 go test -race ./internal/accounts
 go test ./...
 ```
+
+
+## Group sessions
+
+The group migration adds `group_sessions` and `group_members` in `public` and
+hashed `group_invites` in the unexposed `autopilot_private` schema. Both public
+tables enable RLS and grant authenticated users SELECT only. Membership lookup
+and atomic mutation functions are narrowly scoped SECURITY DEFINER functions in
+the private schema with an empty search path and an explicit `auth.uid()` check;
+public `group_action(payload jsonb)` is SECURITY INVOKER. PUBLIC and anon cannot
+execute the private functions or wrapper. Do not expose `autopilot_private` in
+the Data API schema configuration.
+
+Group reads return a member's groups and that group's member UUIDs/display names
+only. They never read or share other users' profiles, emails, personal plans or
+check-ins. Lists fetch lightweight summaries in pages; schedules load on demand.
+The API forwards the verified user JWT to every group query and RPC. The existing
+account configuration and asymmetric signing keys also enable group endpoints.
+
+`group_action` strictly checks top-level keys, reuses `session_valid` with group
+scalar checks, validates assignments against real activity IDs/current members,
+and normalizes assignee UUIDs. Row locks serialize membership and invite changes
+with schedule edits. Updates and owner deletion require `expected_revision`;
+stale writes return 409 even when called directly through the Data API. Direct
+table mutations are denied, so REST callers cannot bypass this contract.
+Members can leave; the same transaction removes their assignments and increments
+the revision. Owners delete instead of leaving. A group supports 100 members.
+
+The API generates 32 random invitation bytes, returns the token only when
+creating/rotating it, and the database stores only SHA-256. Invitation URLs place
+the token in a fragment (`/groups#invite=...`); the page removes it from the
+address bar and retains a pending invite in that tab's session storage until an
+explicit join or dismissal. An invite expires after seven days. Rotation or
+revocation invalidates earlier links while preserving existing memberships.
+Invite possession permits joining; distribute links privately. Invites are not
+listed, logged or recoverable through the group tables.
+
+Run both rolled-back scripts as an administrator on a local/isolated database:
+
+```sh
+psql "$LOCAL_DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/accounts_isolation.sql
+psql "$LOCAL_DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/groups_isolation.sql
+```
+
+The group script checks owner bootstrap, outsider/anonymous isolation, direct
+table/RPC bypasses, malformed/nested fields, valid and invalid joins, member
+editing, multi-member assignments, mixed-case UUID normalization, stale
+revisions, nonmember/duplicate/block assignment rejection, invite rotation,
+revocation and expiry, owner-only management, leaving and cascading deletion.
+It uses three temporary Auth identities and sends no emails. Run Supabase's
+security advisors against the isolated database after schema changes. Hosted
+Auth delivery, deployment CORS/redirects, and cross-browser live project behavior
+still require deployment verification.

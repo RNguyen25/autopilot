@@ -1,0 +1,106 @@
+import { expect, test, type Page } from '@playwright/test';
+import type { Group, GroupResult, GroupSummary } from '../src/lib/group-api';
+import { groupSummary } from '../src/lib/group-api';
+const authURL=process.env.NEXT_PUBLIC_SUPABASE_URL;
+test.skip(!process.env.E2E_AUTH||!authURL,'Build with the documented mocked Supabase configuration for group scenarios.');
+const userA='11111111-1111-4111-8111-111111111111',userB='22222222-2222-4222-8222-222222222222';
+const API=`http://127.0.0.1:${process.env.E2E_API_PORT??'8080'}`;
+const headers={'access-control-allow-origin':`http://127.0.0.1:${process.env.E2E_WEB_PORT??'3003'}`,'access-control-allow-methods':'GET,POST,PUT,PATCH,DELETE,OPTIONS','access-control-allow-headers':'authorization,apikey,content-type,x-client-info,x-supabase-api-version','content-type':'application/json'};
+function backend(){
+ const groups=new Map<string,Group>();const invites=new Map<string,string>();let failSave=false;let held:Promise<void>|null=null;let entered:(()=>void)|null=null;let count=0;
+ const requests:{method:string;owner:string;path:string}[]=[];
+ async function install(page:Page){
+  await page.route(`${authURL}/auth/v1/**`,route=>{
+   if(route.request().method()==='OPTIONS')return route.fulfill({status:204,headers});
+   if(route.request().url().includes('/logout'))return route.fulfill({status:204,headers});
+   if(route.request().url().includes('/signup')||route.request().url().includes('/recover'))return route.fulfill({headers,body:JSON.stringify({user:{id:userA},session:null})});
+   const body=route.request().postDataJSON();const uid=body?.email?.startsWith('b@')?userB:userA;const user={id:uid,email:body?.email??'a@example.com',aud:'authenticated',role:'authenticated',app_metadata:{provider:'email'},user_metadata:{},created_at:new Date().toISOString()};
+   const access_token=[Buffer.from('{"alg":"HS256","typ":"JWT"}').toString('base64url'),Buffer.from(JSON.stringify({sub:uid,email:user.email,exp:Math.floor(Date.now()/1000)+3600,role:'authenticated'})).toString('base64url'),'mock-signature'].join('.');
+   return route.fulfill({headers,body:JSON.stringify({access_token,refresh_token:'mock-refresh',expires_in:3600,token_type:'bearer',user})});
+  });
+  await page.route(`${API}/health`,route=>route.fulfill({headers,body:JSON.stringify({status:'ok',source:'demo',ai_available:false})}));
+  await page.route(`${API}/me**`,route=>{
+   if(route.request().method()==='OPTIONS')return route.fulfill({status:204,headers});
+   const token=route.request().headers().authorization?.split(' ')[1];const uid=token?JSON.parse(Buffer.from(token.split('.')[1],'base64url').toString()).sub:userA;
+   return route.fulfill({headers,body:JSON.stringify({profile:{user_id:uid,display_name:'',preferences:{day_type:'social',energy:'low',budget:'free',place:'anywhere',must_dos:[]},personalization_enabled:true,revision:1,updated_at:new Date().toISOString(),learning_reset_at:null},personalization:{favorite_titles:[],avoided_titles:[],preferred_day_type:null,feedback_count:0}})});
+  });
+  await page.route(`${API}/saved-plans**`,route=>{
+   if(route.request().method()==='OPTIONS')return route.fulfill({status:204,headers});
+   if(route.request().method()==='GET')return route.fulfill({headers,body:'{"plans":[]}'});
+   const body=route.request().postDataJSON();return route.fulfill({headers,body:JSON.stringify({id:body.id,schema_version:1,session:body.session,revision:1,created_at:new Date().toISOString(),updated_at:new Date().toISOString()})});
+  });
+  await page.route(`${API}/groups**`,async route=>{
+   const req=route.request();if(req.method()==='OPTIONS')return route.fulfill({status:204,headers});
+   const token=req.headers().authorization?.split(' ')[1];const owner=token?JSON.parse(Buffer.from(token.split('.')[1],'base64url').toString()).sub:'';const path=new URL(req.url()).pathname;requests.push({method:req.method(),owner,path});
+   const parts=path.split('/');const id=parts[2];const action=parts[3];const body=req.method()==='GET'?null:req.postDataJSON();
+   const send=(value:unknown,status=200)=>route.fulfill({headers,status,body:JSON.stringify(value)});
+   if(!owner)return send({error:'Sign in required'},401);
+   if(path==='/groups'&&req.method()==='GET')return send({groups:[...groups.values()].filter(g=>g.members?.some(m=>m.user_id===owner)).map(groupSummary)} satisfies {groups:GroupSummary[]});
+   if(path==='/groups'&&req.method()==='POST'){
+    const now=new Date().toISOString();const gid=`77777777-7777-4777-8777-${String(++count).padStart(12,'0')}`;
+    const group:Group={id:gid,owner_id:owner,name:body.name,session:body.session,assignments:{},revision:1,created_at:now,updated_at:now,members:[{user_id:owner,display_name:body.display_name}]};groups.set(gid,group);const secret='a'.repeat(42)+String(count);invites.set(secret,gid);return send({group,invite_token:secret,expires_at:new Date(Date.now()+7*86400000).toISOString()} satisfies GroupResult,201);
+   }
+   if(path==='/groups/join'){
+    const group=groups.get(invites.get(body.invite_token)??'');if(!group)return send({error:'Invitation expired or revoked'},404);
+    if(!group.members!.some(m=>m.user_id===owner))group.members!.push({user_id:owner,display_name:body.display_name});return send({group,invite_token:'',expires_at:null});
+   }
+   const group=groups.get(id);if(!group||!group.members!.some(m=>m.user_id===owner))return send({error:'Group unavailable'},404);
+   if(req.method()==='GET')return send(group);
+   if(req.method()==='PUT'){
+    entered?.();if(held)await held;
+    if(failSave)return route.abort('failed');
+    if(body.expected_revision!==group.revision)return send({error:'Revision conflict'},409);
+    Object.assign(group,{name:body.name,session:body.session,assignments:body.assignments,revision:group.revision+1});return send({group,invite_token:'',expires_at:null}).catch(()=>{});
+   }
+   if(action==='invite'){
+    if(owner!==group.owner_id)return send({error:'Owner required'},403);
+    for(const [secret,gid]of invites)if(gid===id)invites.delete(secret);
+    const secret=body.revoke?'':'r'.repeat(42)+String(++count);if(secret)invites.set(secret,id);return send({group,invite_token:secret,expires_at:secret?new Date(Date.now()+7*86400000).toISOString():null});
+   }
+   if(action==='leave'){group.members=group.members!.filter(member=>member.user_id!==owner);for(const block of Object.keys(group.assignments))group.assignments[block]=group.assignments[block].filter(uid=>uid!==owner);group.revision++;return send({group:null,invite_token:'',expires_at:null});}
+   if(req.method()==='DELETE'){if(owner!==group.owner_id)return send({error:'Owner required'},403);groups.delete(id);return send({group:null,invite_token:'',expires_at:null});}
+   return send({error:'Unknown route'},404);
+  });
+ }
+ return {groups,requests,install,fail:(value:boolean)=>{failSave=value;},hold:()=>{let release!:()=>void;held=new Promise<void>(resolve=>{release=resolve;});const started=new Promise<void>(resolve=>{entered=resolve;});return{started,release:()=>{held=null;release();}};}};
+}
+async function login(page:Page,email='a@example.com'){
+ await page.getByRole('button',{name:'Account / sign in'}).waitFor();if(!await page.getByLabel('Email',{exact:true}).isVisible())await page.getByRole('button',{name:'Account / sign in'}).click();await page.getByLabel('Email',{exact:true}).fill(email);await page.getByLabel('Password',{exact:true}).fill('test-password');await page.getByRole('button',{name:'Sign in',exact:true}).last().click();await expect(page.getByText('Signed in as '+email,{exact:true})).toBeVisible();
+}
+async function create(page:Page){await page.getByLabel('Group name',{exact:true}).fill('Saturday together');await page.getByLabel('Your display name',{exact:true}).fill('Alex');await page.getByRole('button',{name:'Create group',exact:true}).click();await expect(page.getByRole('region',{name:'Shared schedule'})).toBeVisible();}
+
+test('two accounts join a copied invitation and edit a shared schedule, assignments and statuses on mobile',async({browser,baseURL})=>{
+ const api=backend();const a=await browser.newContext({baseURL,permissions:['clipboard-read','clipboard-write']});const b=await browser.newContext({baseURL,viewport:{width:390,height:844}});a.setDefaultTimeout(5000);b.setDefaultTimeout(5000);
+ try{
+  const first=await a.newPage();const second=await b.newPage();await api.install(first);await api.install(second);
+  await first.goto('/groups');await login(first);await create(first);await first.getByRole('button',{name:'Copy invitation',exact:true}).click();const link=await first.evaluate(()=>navigator.clipboard.readText());expect(link).toContain('/groups#invite=');
+  await second.goto(link);await expect(second.getByRole('heading',{name:'You have a group invitation.'})).toBeVisible();expect(api.groups.values().next().value?.members).toHaveLength(1);await login(second,'b@example.com');await second.getByLabel('Your display name',{exact:true}).fill('Blair');await second.getByRole('button',{name:'Join group',exact:true}).click();await expect(second.locator('.group-members')).toContainText('Alex');await expect(second.locator('.group-members')).toContainText('Blair (you)');
+  await second.bringToFront();await second.getByLabel('Activity 1',{exact:true}).fill('Walk by the river');await second.getByLabel('Details for activity 1',{exact:true}).fill('Meet by the old bridge.');await second.locator('.group-assignees').first().getByLabel('Alex',{exact:true}).check();await second.locator('.group-assignees').first().getByLabel('Blair (you)',{exact:true}).check();await second.getByLabel('Status for activity 1',{exact:true}).selectOption('done');await second.getByRole('button',{name:'Save shared schedule',exact:true}).click();await expect(second.getByText('Shared schedule saved.',{exact:true})).toBeVisible();
+  await first.bringToFront();await first.getByRole('button',{name:'Refresh schedule',exact:true}).click();await expect(first.getByLabel('Activity 1',{exact:true})).toHaveValue('Walk by the river');await expect(first.getByLabel('Status for activity 1',{exact:true})).toHaveValue('done');await expect(first.locator('.group-assignees').first().getByLabel('Blair',{exact:true})).toBeChecked();
+  await second.bringToFront();await second.locator('.group-assignees').first().getByRole('button',{name:'Clear assignments for activity 1',exact:true}).click();await second.getByRole('button',{name:'Save shared schedule',exact:true}).click();await expect(second.locator('.group-assignees').first().getByLabel('Alex',{exact:true})).not.toBeChecked();
+  await second.screenshot({path:test.info().outputPath('mobile-shared-schedule.png'),fullPage:false});expect(await second.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+  await first.bringToFront();await first.getByRole('button',{name:'Create new invitation',exact:true}).click();await expect(first.getByRole('button',{name:'Copy invitation',exact:true})).toBeVisible();await expect(first.getByRole('button',{name:'Copied!',exact:true})).toHaveCount(0);
+ }finally{await Promise.all([a.close(),b.close()]);}
+});
+
+test('dirty concurrent edits survive polling, stale-save conflict and network failure with explicit choices',async({page})=>{
+ const api=backend();await api.install(page);await page.goto('/groups');await login(page);await create(page);
+ await page.getByLabel('Activity 1',{exact:true}).fill('My retained draft');const group=[...api.groups.values()][0];group.revision++;group.session.items[0].title='Someone else’s edit';
+ await page.getByRole('button',{name:'Refresh schedule',exact:true}).click();await expect(page.getByText('Someone updated this schedule.',{exact:true})).toBeVisible();await expect(page.getByLabel('Activity 1',{exact:true})).toHaveValue('My retained draft');await page.getByRole('button',{name:'Save my version over latest',exact:true}).click();await expect(page.getByText('Shared schedule saved.',{exact:true})).toBeVisible();expect(group.session.items[0].title).toBe('My retained draft');
+ await page.getByLabel('Activity 1',{exact:true}).fill('A draft before a stale save');group.revision++;group.session.items[0].title='The newest server edit';await page.getByRole('button',{name:'Save shared schedule',exact:true}).click();await expect(page.getByRole('button',{name:'Discard draft and load latest',exact:true})).toBeVisible();await expect(page.getByLabel('Activity 1',{exact:true})).toHaveValue('A draft before a stale save');await page.getByRole('button',{name:'Discard draft and load latest',exact:true}).click();await expect(page.getByLabel('Activity 1',{exact:true})).toHaveValue('The newest server edit');
+ api.fail(true);await page.getByLabel('Activity 1',{exact:true}).fill('Keep this while offline');await page.getByRole('button',{name:'Save shared schedule',exact:true}).click();await expect(page.locator('.group-error[role=alert]')).toContainText('could not be reached');await expect(page.getByLabel('Activity 1',{exact:true})).toHaveValue('Keep this while offline');api.fail(false);await page.getByRole('button',{name:'Save shared schedule',exact:true}).click();await expect(page.getByText('Shared schedule saved.',{exact:true})).toBeVisible();expect(group.session.items[0].title).toBe('Keep this while offline');
+});
+
+test('guest invitation survives account confirmation navigation and membership requires explicit join',async({page})=>{
+ const api=backend();await api.install(page);await page.goto('/groups#invite='+('z'.repeat(43)));await expect(page.getByRole('heading',{name:'You have a group invitation.'})).toBeVisible();expect(api.requests).toHaveLength(0);
+ await page.getByRole('button',{name:'Account / sign in'}).click();await page.getByRole('button',{name:'Create account',exact:true}).click();await page.getByLabel('Email',{exact:true}).fill('a@example.com');await page.getByLabel('Password',{exact:true}).fill('test-password');await page.getByRole('button',{name:'Create account',exact:true}).last().click();await expect(page.getByText(/Check your email to confirm/)).toBeVisible();
+ await page.goto('/plan');await page.getByRole('link',{name:'Groups',exact:true}).click();await expect(page.getByRole('heading',{name:'You have a group invitation.'})).toBeVisible();await login(page);await expect(page.getByRole('button',{name:'Join group',exact:true})).toBeDisabled();expect(api.requests.some(r=>r.path==='/groups/join')).toBe(false);await page.getByLabel('Your display name',{exact:true}).first().fill('Alex');await page.getByRole('button',{name:'Join group',exact:true}).click();await expect(page.locator('.group-error[role=alert]')).toContainText('Invitation expired or revoked');
+});
+
+test('signout aborts pending group save and the next identity sees no group draft',async({page})=>{
+ const api=backend();await api.install(page);await page.goto('/groups');await login(page);await create(page);await page.getByLabel('Activity 1',{exact:true}).fill('Private account A draft');const hold=api.hold();await page.getByRole('button',{name:'Save shared schedule',exact:true}).click();await hold.started;await page.getByRole('button',{name:'Sign out',exact:true}).click();hold.release();await expect(page.getByRole('region',{name:'Shared schedule'})).toHaveCount(0);await login(page,'b@example.com');await expect(page.locator('.group-empty')).toBeVisible();await expect(page.locator('input[value="Private account A draft"]')).toHaveCount(0);
+});
+
+test('planner makes an independent group copy and saved groups reopen after reload',async({page})=>{
+ const api=backend();await api.install(page);await page.goto('/plan');await login(page);await page.locator('input[type=time]').nth(0).fill('14:00');await page.locator('input[type=time]').nth(1).fill('15:00');await page.getByRole('button',{name:'Make my plan',exact:true}).click();await page.getByRole('button',{name:'Make a group from this plan',exact:false}).click();await expect(page.getByRole('heading',{name:'Bring your plan along.'})).toBeVisible();await page.getByLabel('Your display name',{exact:true}).fill('Alex');await page.getByRole('button',{name:'Create group',exact:true}).click();await expect(page.getByRole('region',{name:'Shared schedule'})).toBeVisible();const group=[...api.groups.values()][0];expect(group.session.phase).toBe('review');expect(group.session.feedback).toBeUndefined();expect(group.session.timerStartedAt).toBeUndefined();await page.reload();await expect(page.getByRole('button',{name:/Our social/})).toBeVisible();await page.getByRole('button',{name:/Our social/}).click();await expect(page.getByRole('region',{name:'Shared schedule'})).toBeVisible();
+});

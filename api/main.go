@@ -49,7 +49,7 @@ func main() {
 	})
 	planHandler := plans.NewHandler(options)
 	routes := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/me" || strings.HasPrefix(r.URL.Path, "/me/") || r.URL.Path == "/saved-plans" || strings.HasPrefix(r.URL.Path, "/saved-plans/") {
+		if r.URL.Path == "/me" || strings.HasPrefix(r.URL.Path, "/me/") || r.URL.Path == "/saved-plans" || strings.HasPrefix(r.URL.Path, "/saved-plans/") || r.URL.Path == "/groups" || strings.HasPrefix(r.URL.Path, "/groups/") {
 			accountHandler.ServeHTTP(w, r)
 			return
 		}

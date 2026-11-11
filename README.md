@@ -54,6 +54,12 @@ If the website says **connection refused**, start the launcher or run the comman
 
 Use only the publishable key in the frontend. Keep configuration files out of Git. Each account's profile, plans, and check-ins are protected by row-level security. Guest plans stay separate; importing them requires an explicit choice.
 
+Open **Groups** to create a shared schedule after signing in. Choose a group name, display name, day type, and time, or open a personal plan and choose **Make a group from this plan**. Shared copies have their own progress and do not change your personal plans or learning.
+
+Copy the invitation link to your friends. Each person signs in and explicitly chooses **Join group**. Group members see only one another’s chosen display names. Every member can edit activity titles, details, times and statuses, assign one or several members, clear assignments, and save the shared schedule. Reopen a group from **Groups**. The owner can rotate or revoke the seven-day invitation and delete the group; other members can leave. Anyone with a valid invitation can join, so share it privately.
+
+Open groups refresh every eight seconds. Unsaved drafts survive refreshes and failed saves while the page stays open. A competing save presents explicit choices to discard your draft and load the latest schedule or save your version over the latest. Save before leaving or reloading the page; group drafts are not persisted on this device. If email confirmation opens another tab, return to the tab where you opened the invitation and choose **Groups**.
+
 Profile defaults and feedback can guide later plans. Account controls let you review the suggestions, turn personalization off, or clear learned suggestions while keeping saved plans and check-ins. AI generation supports all six existing day types when the server already has provider credentials; provider setup is separate from local curated planning.
 
 ## Try it
@@ -101,5 +107,7 @@ npm run build
 npx playwright install chromium
 npm run test:e2e
 ```
+
+Run both SQL isolation scripts in [supabase/tests](supabase/tests) on an isolated database after applying migrations. Account and group browser scenarios require the mock configuration in [web/TESTING.md](web/TESTING.md).
 
 The browser suite uses controlled API responses and also exercises Demo against a local Go API. Automated AI provider tests use a mock Responses server. To make a live OpenAI request, set the API key and `OPENAI_LIVE_TEST=1`, then run `go test ./internal/generator -run TestOpenAILive -count=1 -v` from `api`.

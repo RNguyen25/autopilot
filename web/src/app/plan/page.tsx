@@ -6,9 +6,11 @@ import { fitRemaining } from "@/lib/adaptive-plan";
 import AccountPanel from "@/components/AccountPanel";
 import { useAccount, type Account } from "@/hooks/use-account";
 import { usePlanStorage } from "@/hooks/use-plan-storage";
+import { GROUP_SHARE_KEY } from "@/lib/group-api";
 import type { Item, Session, MustDo } from "@/lib/product-types";
 import WellbeingStudio from "@/components/WellbeingStudio";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { ArrowRight, Check, Lock, PenLine, RefreshCw, Shuffle, Sparkles } from "lucide-react";
 import { ThinkingShimmer } from "@/components/agents/loading-states/thinking-shimmer";
 import { AnimatedBadge } from "@/components/motion/animated-badge";
@@ -62,6 +64,7 @@ export default function Home() {
 }
 
 function Planner({account}: {account: Account}) {
+  const router = useRouter();
   const storage = usePlanStorage(account);
   const {session, setSession, history, setHistory, ready} = storage;
   const [tab, setTab] = useState<"plan" | "reset" | "history">("plan");
@@ -417,6 +420,12 @@ function Planner({account}: {account: Account}) {
       setReminderMessage("Reminders are on while this page is open.");
     } else setReminderMessage("Notifications were not enabled in your browser.");
   }
+  function shareWithGroup() {
+    if (!session || !account.auth) return;
+    try { sessionStorage.setItem(GROUP_SHARE_KEY + account.auth.user.id, JSON.stringify(session)); router.push("/groups"); }
+    catch { setReminderMessage("Browser storage is unavailable. Open Groups to create a shared schedule."); }
+  }
+
   async function sharePlan() {
     if (!session) return;
     const lines = [`${modeInfo(session.mode).name} · ${formatTime(session.start)}–${formatTime(session.end)}`, ...session.items.map((item) => `${formatTime(item.start_time)} ${item.title} — ${item.description}`)];
@@ -430,7 +439,7 @@ function Planner({account}: {account: Account}) {
   return <div className="app-shell">
     <header className="site-header">
       <button className="brand" type="button" onClick={() => setTab("plan")}><BrandMark className="brand-icon" />autopilot<span className="brand-dot">.</span></button>
-      <nav aria-label="Main navigation"><button type="button" className={tab === "plan" ? "active" : ""} onClick={() => setTab("plan")}>Plan</button><button type="button" className={tab === "reset" ? "active" : ""} onClick={() => openReset(Date.now())}>Reset</button><button type="button" className={tab === "history" ? "active" : ""} onClick={() => setTab("history")}>Your days{history.length > 0 && <span className="nav-count">{history.length}</span>}</button></nav>
+      <nav aria-label="Main navigation"><button type="button" className={tab === "plan" ? "active" : ""} onClick={() => setTab("plan")}>Plan</button><button type="button" className={tab === "reset" ? "active" : ""} onClick={() => openReset(Date.now())}>Reset</button><button type="button" className={tab === "history" ? "active" : ""} onClick={() => setTab("history")}>Your days{history.length > 0 && <span className="nav-count">{history.length}</span>}</button><Link href="/groups">Groups</Link></nav>
       <span className="header-status"><i /> Made for real life</span>
     </header>
 
@@ -507,7 +516,7 @@ function Planner({account}: {account: Account}) {
             {session.phase === "review" && <><Button size="lg" className={cn(BTN, "full")} onClick={startBlock}>Start this block <ArrowRight className="size-4" aria-hidden="true" /></Button><Button variant="secondary" size="lg" className={cn(BTN, "full")} onClick={regenerate} disabled={working}><RefreshCw className={cn("size-4", working && "animate-spin")} aria-hidden="true" />{working ? "Making a new plan…" : "Regenerate unlocked"}</Button><p className="summary-hint">Locked activities stay where they are.</p></>}
             {session.phase === "running" && <><div className="now-card"><small>RIGHT NOW</small>{active ? <><strong>{active.title}</strong><div className="now-time" aria-live="off">{remainingLabel}</div><p>{remainingMs === 0 ? "Time is up. Mark it done or move it later." : session.timerStartedAt ? "One thing at a time." : "Paused. Resume when you’re ready."}</p><Button variant="secondary" className={cn(BTN, "full")} onClick={toggleTimer}>{session.timerStartedAt ? "Pause timer" : "Resume timer"}</Button><button className="focus-launch" type="button" onClick={() => setFocusOpen(true)}>Open focus view →</button></> : <><strong>All activities handled</strong><p>Ready to finish your block?</p></>}</div><details className="rescue-details"><summary>Plans changed? Fit the rest <span>⌄</span></summary><p>How much time should the unfinished activities take?</p><div className="rescue-choices">{[15, 30, 60].map((value) => <button type="button" key={value} onClick={() => shortenRest(value, Date.now())}>{value} min</button>)}</div><small>Completed steps and your must-dos stay in the plan.</small>{rescueMessage && <p className="rescue-message" role="status">{rescueMessage}</p>}{previousRescue && <button className="rescue-undo" type="button" onClick={undoShortenRest}>Undo change</button>}</details><Button size="lg" className={cn(BTN, "full")} onClick={finishBlock}>Finish this block <ArrowRight className="size-4" aria-hidden="true" /></Button><button className="button light full" type="button" onClick={session.reminders ? () => setSession({ ...session, reminders: false, updatedAt: Date.now() }) : enableReminders}>{session.reminders ? "Reminders on · turn off" : "Enable reminders"}</button><p className="summary-hint">Reminders work while this page is open.</p></>}
             {session.phase === "complete" && <Button size="lg" className={cn(BTN, "full")} onClick={newPlan}>Plan another block <ArrowRight className="size-4" aria-hidden="true" /></Button>}
-            {account.auth && <button className="share-button" type="button" disabled={storage.sync[session.id]?.status !== "saved" && Boolean(storage.sync[session.id])} onClick={() => void storage.deletePlan(session.id)}>Delete saved plan</button>}<button className="share-button" type="button" onClick={sharePlan}>↗ Share this plan</button><button className="reset-shortcut" type="button" onClick={() => openReset(Date.now())}>✳ &nbsp; Take a short reset</button>{reminderMessage && <p className="summary-hint" role="status">{reminderMessage}</p>}
+            {account.auth && <button className="share-button" type="button" disabled={storage.sync[session.id]?.status !== "saved" && Boolean(storage.sync[session.id])} onClick={() => void storage.deletePlan(session.id)}>Delete saved plan</button>}{account.auth && <button className="share-button" type="button" onClick={shareWithGroup}>✺ Make a group from this plan</button>}<button className="share-button" type="button" onClick={sharePlan}>↗ Share this plan</button><button className="reset-shortcut" type="button" onClick={() => openReset(Date.now())}>✳ &nbsp; Take a short reset</button>{reminderMessage && <p className="summary-hint" role="status">{reminderMessage}</p>}
           </div>
           {session.phase === "complete" && !feedbackSkipped && <div className="feedback-card">{session.feedback ? <><span className="feedback-heart">♡</span><h2>Thanks for checking in.</h2><p>Your feedback helps shape future suggestions when personalization is enabled.</p><div className="feedback-done">✓ &nbsp;Feedback saved</div></> : <form onSubmit={saveFeedback}><small>A QUICK CHECK-IN</small><h2>How did it feel?</h2><p>Help your next plan feel more like you. This check-in is optional.</p><fieldset className="completion-list"><legend>Which activities did you complete?</legend>{session.items.map(item => <label key={item.id}><input type="checkbox" checked={item.status === "done"} onChange={event => updateItem(item.id,current => ({...current,status:event.target.checked ? "done" : "skipped"}),Date.now())} />{item.title}</label>)}</fieldset><div className="rating"><strong>Did this plan fit your day?</strong><div>{[1, 2, 3, 4, 5].map((value) => <button type="button" key={value} className={fit === value ? "selected" : ""} aria-label={"Fit " + value + " out of 5"} aria-pressed={fit === value} onClick={() => setFit(value)}>{value}</button>)}</div><span>Not quite <b>Perfectly</b></span></div><div className="rating"><strong>How was your energy?</strong><div>{[1, 2, 3, 4, 5].map((value) => <button type="button" key={value} className={energyRating === value ? "selected" : ""} aria-label={"Energy " + value + " out of 5"} aria-pressed={energyRating === value} onClick={() => setEnergyRating(value)}>{value}</button>)}</div><span>Low <b>High</b></span></div><div className="rating"><strong>Would you do a day like this again?</strong><div className="choice"><button type="button" className={reuse === true ? "selected" : ""} onClick={() => setReuse(true)}>Yes</button><button type="button" className={reuse === false ? "selected" : ""} onClick={() => setReuse(false)}>Not today</button></div></div><label className="text-field"><span>What would you change next time?</span><textarea rows={3} maxLength={1000} value={changes} onChange={event => setChanges(event.target.value)} /></label><button type="button" className="button light full" onClick={() => setFeedbackSkipped(true)}>Skip check-in</button><button className="button dark full" type="submit" disabled={!fit || !energyRating || reuse === null}>Save check-in <span>→</span></button></form>}</div>}
           <div className="gentle-note">♡ &nbsp; A plan is a guide, not a test. Change course whenever you need.</div>

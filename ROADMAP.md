@@ -11,6 +11,7 @@ Autopilot fills a free block after the user picks a day type. Keep it focused on
 - Guest plans on this device, plus optional Supabase accounts, profile defaults, and user-owned cloud plans.
 - Skippable end-of-block check-ins linked to saved plans, with completion, fit, energy, reuse, and suggested changes.
 - Personalized suggestions with controls to review, disable, or reset learning while keeping plans and check-ins.
+- Account-based group schedules with explicit invite joining, shared editing, multi-person assignments, revision conflict choices, and owner invitation controls.
 - Clear local-opening instructions and a Mac launcher in the repository.
 
 ## Phase 2 implementation
@@ -19,6 +20,10 @@ Autopilot fills a free block after the user picks a day type. Keep it focused on
 2. [**AI across day types — #46**](https://github.com/RNguyen25/autopilot/issues/46): separate Demo / AI source from the six existing day types; include explicit preferences and learning hints; reserve required activities and locks; validate exact coverage and return useful failures.
 3. [**End-of-block feedback — #47**](https://github.com/RNguyen25/autopilot/issues/47): collect completed activities, how the block felt, and what to change; keep feedback with the user's plan and day type. Submission is optional.
 4. [**Personalization — #48**](https://github.com/RNguyen25/autopilot/issues/48): use profile defaults and recent qualifying feedback for later suggestions; expose review, opt-out, and reset controls. Reset keeps historical plans and check-ins.
+
+## Phase 3 group sessions
+
+[**Group flows — #57**](https://github.com/RNguyen25/autopilot/issues/57): create a curated group schedule or share a separate copy of an existing plan; join through a private, expiring invitation; edit and assign activities together; reopen, leave, or delete groups. Membership RLS and atomic revision checks protect shared schedules, with no access to other members’ profiles or email addresses.
 
 ## Validation and configuration
 
@@ -31,4 +36,4 @@ Autopilot fills a free block after the user picks a day type. Keep it focused on
 
 ## Later
 
-Keep group sessions, posts, and a social feed as Phase 3 stretch work. Closed-app push reminders and cloud wellbeing-session history are outside this phase.
+Posts and a social feed remain later Phase 3 work. Group sessions are implemented. Closed-app push reminders and cloud wellbeing-session history are outside this phase.
