@@ -54,7 +54,7 @@ If the website says **connection refused**, start the launcher or run the comman
 
 Use only the publishable key in the frontend. Keep configuration files out of Git. Each account's profile, plans, and check-ins are protected by row-level security. Guest plans stay separate; importing them requires an explicit choice.
 
-Open **Groups** to create a shared schedule after signing in. Choose a group name, display name, day type, and time, or open a personal plan and choose **Make a group from this plan**. Shared copies have their own progress and do not change your personal plans or learning.
+Open **Groups** to create a shared schedule after signing in to a configured Supabase account. Local demo accounts do not create shared groups. Choose a group name, display name, day type, and time, or open a personal plan and choose **Make a group from this plan**. Shared copies have their own progress and do not change your personal plans or learning.
 
 Copy the invitation link to your friends. Each person signs in and explicitly chooses **Join group**. Group members see only one another’s chosen display names. Every member can edit activity titles, details, times and statuses, assign one or several members, clear assignments, and save the shared schedule. Reopen a group from **Groups**. The owner can rotate or revoke the seven-day invitation and delete the group; other members can leave. Anyone with a valid invitation can join, so share it privately.
 

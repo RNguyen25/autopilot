@@ -36,4 +36,4 @@ Autopilot fills a free block after the user picks a day type. Keep it focused on
 
 ## Later
 
-Posts and a social feed remain later Phase 3 work. Group sessions are implemented. Closed-app push reminders and cloud wellbeing-session history are outside this phase.
+Group sessions are implemented. Closed-app push reminders and cloud wellbeing-session history are outside this phase.
