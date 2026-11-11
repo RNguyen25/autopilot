@@ -67,6 +67,21 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		methods = "DELETE, OPTIONS"
 	case r.URL.Path == "/saved-plans":
 		methods = "GET, POST, OPTIONS"
+	case r.URL.Path == "/groups":
+		methods = "GET, POST, OPTIONS"
+	case r.URL.Path == "/groups/join":
+		methods = "POST, OPTIONS"
+	case strings.HasPrefix(r.URL.Path, "/groups/"):
+		parts := strings.Split(strings.TrimPrefix(r.URL.Path, "/groups/"), "/")
+		if validUUID(parts[0]) {
+			id = parts[0]
+			if len(parts) == 1 {
+				methods = "GET, PUT, DELETE, OPTIONS"
+			}
+			if len(parts) == 2 && oneOf(parts[1], "invite", "leave") {
+				methods = "POST, OPTIONS"
+			}
+		}
 	case strings.HasPrefix(r.URL.Path, "/saved-plans/"):
 		id = strings.TrimPrefix(r.URL.Path, "/saved-plans/")
 		if validUUID(id) {
@@ -124,6 +139,10 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	r = r.WithContext(ctx)
 	if r.URL.Path == "/me" || r.URL.Path == "/me/personalization" {
 		h.me(w, r, token, uid)
+		return
+	}
+	if r.URL.Path == "/groups" || strings.HasPrefix(r.URL.Path, "/groups/") {
+		h.groups(w, r, token, id)
 		return
 	}
 	h.plans(w, r, token, uid, id)
@@ -201,6 +220,22 @@ func (h *handler) rest(ctx context.Context, token, method, path string, query ur
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		if strings.HasPrefix(path, "rpc/group_") {
+			var problem struct {
+				Code string `json:"code"`
+			}
+			_ = json.NewDecoder(io.LimitReader(resp.Body, 8192)).Decode(&problem)
+			switch problem.Code {
+			case "PT400":
+				return errGroupInvalid
+			case "PT403":
+				return errGroupForbidden
+			case "PT404":
+				return errGroupMissing
+			case "PT409":
+				return errConflict
+			}
+		}
 		if resp.StatusCode == 409 {
 			return errConflict
 		}

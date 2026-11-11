@@ -22,3 +22,29 @@ For different ports, set `E2E_WEB_PORT` and `E2E_API_PORT`; build with the match
 Mocked scenarios validate browser isolation and save handling. They do not replace live verification of email delivery, project URL allowlists, JWT verification, row policies, or database migrations.
 
 Adaptive “Fit the rest” blocks may be as short as 15 minutes. Their full duration, including completed activities, must remain between 15 minutes and eight hours and must end before midnight. New plans still start at 30 minutes.
+
+
+Group scenarios in `e2e/groups.spec.ts` use the same `E2E_AUTH=1` configuration
+and intercept both Supabase Auth and the Go group's HTTP contract. Two isolated
+browser contexts join through a copied invitation and edit one shared schedule,
+including multiple assignees, assignment clearing, and status changes. Additional
+checks cover dirty concurrent refreshes, immediate stale-save conflict recovery,
+explicit reload/overwrite choices, failed-save draft retention/retry, invite
+persistence through account navigation, explicit joining/invalid invitations,
+pending-save signout, planner-to-group copies, reopened groups and a 390px mobile
+layout. A mobile screenshot is captured in the Playwright test output.
+
+Run only these scenarios after the configured build with:
+
+```sh
+E2E_AUTH=1 NEXT_PUBLIC_SUPABASE_URL=https://phase2-auth.supabase.co npx playwright test e2e/groups.spec.ts
+```
+
+Group edits are explicit saves. Polling every eight seconds never replaces a
+dirty editor; account identity changes abort requests and discard the displayed
+group. Unsaved group drafts are kept in memory while the page is open, not
+restored after a full reload. Invitation fragments are cleared from the URL and
+retained in that tab's session storage, so confirmation links opened elsewhere
+should be followed by returning to the invitation tab. These mocked tests do not
+replace `supabase/tests/groups_isolation.sql`, real database concurrency checks,
+or live deployment verification.
