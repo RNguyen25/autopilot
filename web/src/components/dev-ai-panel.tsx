@@ -12,7 +12,7 @@ import { cn } from "@/lib/utils";
 type ApiStatus = "checking" | "ready" | "refused" | "offline";
 
 const STATUS: Record<ApiStatus, { text: string; tone: string }> = {
-  checking: { text: "Checking the local API…", tone: "text-muted-foreground" },
+  checking: { text: "Checking the local API…", tone: "text-foreground" },
   ready: { text: "Local API accepts dev keys.", tone: "text-foreground" },
   refused: { text: "The API refuses dev keys from this origin. Start it with ALLOW_CLIENT_AI_KEYS=1.", tone: "text-destructive" },
   offline: { text: "Local API is not running. Start it with “go run .” in the api folder.", tone: "text-destructive" },
@@ -21,15 +21,15 @@ const STATUS: Record<ApiStatus, { text: string; tone: string }> = {
 function Segmented<T extends string>({ label, options, value, onChange }: { label: string; options: readonly { id: T; label: string }[]; value: T; onChange: (value: T) => void }) {
   return (
     <div role="group" aria-label={label}>
-      <p className="mb-1.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">{label}</p>
-      <div className="flex gap-0.5 rounded-md border border-border bg-muted p-0.5">
+      <p className="mono mb-1.5 text-[10px]">{label}</p>
+      <div className="flex gap-1.5">
         {options.map((option) => (
           <button
             key={option.id}
             type="button"
             aria-pressed={value === option.id}
             onClick={() => onChange(option.id)}
-            className={cn("flex-1 rounded-sm px-1.5 py-1.5 text-[11px] font-semibold transition-colors", value === option.id ? "bg-card text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground")}
+            className={cn("mono flex-1 border-[2.5px] border-ink px-1 py-1.5 text-[10px] transition-[translate,box-shadow]", value === option.id ? "translate-x-[3px] translate-y-[3px] bg-fill-cool" : "bg-paper shadow-[3px_3px_0_var(--ink)] hover:-translate-x-px hover:-translate-y-px")}
           >
             {option.label}
           </button>
@@ -69,20 +69,20 @@ export function DevAiPanel() {
         <Button
           variant="secondary"
           aria-label={`Claude API dev settings: ${hasKey ? `${claudeModelLabel(settings.model)}, ${settings.effort} effort` : "no key"}`}
-          className="h-11 gap-2 rounded-md pl-3 pr-3.5 shadow-lg shadow-black/10 backdrop-blur"
+          className="brut-btn h-11 gap-2 pl-3 pr-3.5"
         >
           <KeyRound className="size-4" aria-hidden="true" />
-          <span className="text-xs font-semibold">{hasKey ? `${claudeModelLabel(settings.model)} · ${settings.effort}` : "Claude key"}</span>
-          <span aria-hidden="true" className={cn("size-2 rounded-[2px]", hasKey ? "bg-highlight" : "bg-foreground/25")} />
+          <span className="text-xs">{hasKey ? `${claudeModelLabel(settings.model)} · ${settings.effort}` : "Claude key"}</span>
+          <span aria-hidden="true" className={cn("size-2.5 border-2 border-ink", hasKey ? "bg-hot" : "bg-paper")} />
         </Button>
       </MorphPopoverTrigger>
-      <MorphPopoverContent side="top" align="end" sideOffset={10} radius={8} className="w-[20rem] border border-border bg-popover p-4 text-popover-foreground">
+      <MorphPopoverContent side="top" align="end" sideOffset={14} radius={0} shadow={false} className="dev-popover brut-pop w-[20rem] p-4">
         <div className="mb-3 flex items-start justify-between gap-3">
           <div>
-            <p className="text-sm font-semibold">Claude API</p>
-            <p className="text-xs text-muted-foreground">Powers AI ideas through the local API.</p>
+            <p className="disp text-2xl">Claude API</p>
+            <p className="mt-1 text-xs font-medium">Powers AI ideas through the local API.</p>
           </div>
-          <span className="inline-flex items-center gap-1 rounded-sm bg-muted px-2 py-1 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Dev</span>
+          <span className="dev-chip">Dev</span>
         </div>
 
         <form onSubmit={saveKey} className="flex items-end gap-2">
@@ -95,9 +95,9 @@ export function DevAiPanel() {
             value={draft}
             onChange={setDraft}
             className="min-w-0 flex-1"
-            classNames={{ label: "px-0 text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground", field: "h-9 rounded-md bg-background", input: "text-sm" }}
+            classNames={{ label: "mono px-0 text-[10px]", field: "brut-field h-9", input: "text-sm" }}
           />
-          <Button type="submit" size="sm" className="h-9 rounded-md" disabled={!draft.trim()}>Save</Button>
+          <Button type="submit" size="sm" className="brut-btn h-9" disabled={!draft.trim()}>Save</Button>
         </form>
 
         <div className="mt-3 grid gap-3">
@@ -106,13 +106,13 @@ export function DevAiPanel() {
         </div>
 
         <p role="status" className={cn("mt-3 flex items-start gap-1.5 text-[11px] leading-snug", STATUS[status].tone)}>
-          {status === "checking" ? <LoaderCircle className="mt-px size-3.5 shrink-0 animate-spin" aria-hidden="true" /> : status === "ready" ? <Check className="mt-px size-3.5 shrink-0 text-highlight" aria-hidden="true" /> : <CircleAlert className="mt-px size-3.5 shrink-0" aria-hidden="true" />}
+          {status === "checking" ? <LoaderCircle className="mt-px size-3.5 shrink-0 animate-spin" aria-hidden="true" /> : status === "ready" ? <Check className="mt-px size-3.5 shrink-0" aria-hidden="true" /> : <CircleAlert className="mt-px size-3.5 shrink-0" aria-hidden="true" />}
           <span>{STATUS[status].text}{ready ? " Choose AI ideas in the planner." : ""}</span>
         </p>
 
-        <div className="mt-3 flex items-center justify-between gap-2 border-t border-border pt-3">
-          <p className="text-[10px] leading-snug text-muted-foreground">Saved in this browser only. Sent to your local API, which forwards it to Anthropic.</p>
-          <Button variant="outline" size="sm" className="shrink-0 rounded-md" disabled={!hasKey && settings.model === DEFAULT_DEV_AI.model && settings.effort === DEFAULT_DEV_AI.effort} onClick={() => saveDevAi(DEFAULT_DEV_AI)}>
+        <div className="mt-3 flex items-center justify-between gap-2 border-t-[3px] border-dashed border-ink pt-3">
+          <p className="text-[11px] font-medium leading-snug">Saved in this browser only. Sent to your local API, which forwards it to Anthropic.</p>
+          <Button variant="outline" size="sm" className="brut-btn shrink-0" disabled={!hasKey && settings.model === DEFAULT_DEV_AI.model && settings.effort === DEFAULT_DEV_AI.effort} onClick={() => saveDevAi(DEFAULT_DEV_AI)}>
             Reset
           </Button>
         </div>

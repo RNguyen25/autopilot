@@ -11,14 +11,16 @@ export const metadata: Metadata = {
   appleWebApp: { capable: true, title: "Autopilot", statusBarStyle: "default" },
 };
 
-export const viewport: Viewport = { themeColor: "#eee5e9" };
+export const viewport: Viewport = { themeColor: "#ffd60a" };
 
 const defaultMode = PALETTES.find((palette) => palette.id === DEFAULT_PALETTE)?.mode ?? "light";
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="en" data-palette={DEFAULT_PALETTE} data-mode={defaultMode} style={{ colorScheme: defaultMode }} className="h-full antialiased" suppressHydrationWarning>
-      <head>{DEV_TOOLS && <script dangerouslySetInnerHTML={{ __html: paletteBootScript }} />}</head>
+      <head>
+        {DEV_TOOLS && <script dangerouslySetInnerHTML={{ __html: paletteBootScript }} />}
+      </head>
       <body className="min-h-full flex flex-col">
         {children}
         {DEV_TOOLS && <DevTools />}
