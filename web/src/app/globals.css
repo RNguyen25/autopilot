@@ -1548,6 +1548,7 @@ div:has(> .brut-modal) { margin-block: auto; }
 
 /* Groups share the planner's bold, tactile visual language. */
 @layer components {
+  .group-card .eyebrow { color: var(--field); }
   .groups-heading h1.disp { margin: 26px 0 24px; font-size: clamp(54px, 6.6vw, 104px); line-height: .9; letter-spacing: .012em; }
   .groups-heading > p:last-child { max-width: 500px; color: var(--ink); font-size: 17px; font-weight: 500; }
   .group-card { border: 5px solid var(--ink); border-radius: 0; box-shadow: 12px 12px 0 var(--sh); background: var(--paper); color: var(--ink); }
