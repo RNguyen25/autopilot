@@ -1,26 +1,22 @@
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import { LinkButton } from "@/components/link-button";
-import { PixelPlane } from "@/components/pixel/pixel-sprite";
 import { cn } from "@/lib/utils";
 
+/** The ✳ logo: an ink sticker, slapped on slightly crooked. */
 export function BrandMark({ className }: { className?: string }) {
   return (
-    <span
-      aria-hidden="true"
-      className={cn("brand-mark inline-grid size-8 shrink-0 place-items-center rounded-[5px] bg-primary text-[22px] font-normal leading-none text-primary-foreground transition-colors", className)}
-    >
-      <span className="brand-glyph">✳</span>
-      <PixelPlane className="brand-plane" />
+    <span aria-hidden="true" className={cn("brand-mark", className)}>
+      ✳
     </span>
   );
 }
 
 export function Brand() {
   return (
-    <Link href="/" aria-label="Autopilot home" className="brand inline-flex items-center gap-2.5 text-[22px] font-bold tracking-[-0.05em] text-foreground">
+    <Link href="/" aria-label="Autopilot home" className="brand no-underline">
       <BrandMark />
-      <span>autopilot<span className="text-highlight">.</span></span>
+      <span>autopilot<span className="brand-dot">.</span></span>
     </Link>
   );
 }
@@ -31,18 +27,17 @@ const NAV = [
   { href: "#faq", label: "FAQ" },
 ];
 
+/** Landing-page navigation: the brand and a row of sticker links. */
 export function SiteHeader() {
   return (
-    <header className="relative z-20 mx-auto flex h-20 w-full max-w-6xl items-center justify-between border-b border-border px-5 sm:h-24 sm:px-8">
+    <header className="lp-nav">
       <Brand />
-      <nav aria-label="Main" className="hidden items-center gap-1 md:flex">
+      <nav aria-label="Main">
         {NAV.map((item) => (
-          <a key={item.href} href={item.href} className="rounded-md px-3.5 py-2 text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground">
-            {item.label}
-          </a>
+          <a key={item.href} href={item.href}>{item.label}</a>
         ))}
       </nav>
-      <LinkButton href="/plan" size="md" className="gap-2 rounded-md">
+      <LinkButton href="/plan" size="md" className="brut-btn">
         Open planner <ArrowRight className="size-4" aria-hidden="true" />
       </LinkButton>
     </header>
@@ -51,23 +46,14 @@ export function SiteHeader() {
 
 export function SiteFooter() {
   return (
-    <footer className="relative z-10 mx-auto flex w-full max-w-6xl flex-col gap-3 border-t border-border px-5 py-8 text-sm text-muted-foreground sm:flex-row sm:items-center sm:justify-between sm:px-8">
-      <span className="inline-flex items-center gap-2">
-        <BrandMark className="size-6 text-base" />
-        <span className="font-semibold text-foreground">autopilot</span>
-        <span aria-hidden="true">·</span> Less deciding. More living.
-      </span>
-      <span>Made for the in-between moments.</span>
+    <footer className="lp-foot">
+      <div className="lp-wrap">
+        <div>
+          <b>autopilot.</b>
+          <span className="mono">Less deciding. More living.</span>
+        </div>
+        <p>Made for the in-between moments. Guest plans stay on your device; an account keeps your days with you.</p>
+      </div>
     </footer>
-  );
-}
-
-/** Palette-tinted light behind a page section. */
-export function AmbientGlow() {
-  return (
-    <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10 overflow-hidden">
-      <div className="ambient-glow animate-drift -right-40 -top-56 size-[620px] bg-glow-a" />
-      <div className="ambient-glow animate-drift -left-56 top-[30rem] size-[520px] bg-glow-b [animation-delay:-7s]" style={{ opacity: 0.16 }} />
-    </div>
   );
 }

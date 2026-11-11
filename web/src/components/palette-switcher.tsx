@@ -3,7 +3,6 @@
 import { useSyncExternalStore } from "react";
 import { Palette as PaletteIcon } from "lucide-react";
 import { Button } from "@/components/motion/button/base";
-import { ColorSelector, ColorSelectorItem, ColorSelectorLabel, ColorSelectorList } from "@/components/motion/color-selector";
 import { MorphPopover, MorphPopoverContent, MorphPopoverTrigger } from "@/components/motion/popover-morph";
 import { DEFAULT_PALETTE, PALETTES, PALETTE_STORAGE_KEY, applyPalette, isPaletteId, type PaletteId } from "@/lib/palettes";
 
@@ -18,7 +17,21 @@ const readPalette = (): PaletteId => {
   return isPaletteId(value) ? value : DEFAULT_PALETTE;
 };
 
-/** Dev-only floating control for previewing every color palette. */
+function Swatches({ colors, size = "sm" }: { colors: readonly string[]; size?: "sm" | "lg" }) {
+  return (
+    <span aria-hidden="true" className={size === "lg" ? "flex border-[3px] border-ink" : "flex"}>
+      {colors.map((color) => (
+        <span
+          key={color}
+          className={size === "lg" ? "h-8 flex-1 border-l-[3px] border-ink first:border-l-0" : "-ml-1 size-5 border-[2.5px] border-ink first:ml-0"}
+          style={{ backgroundColor: color }}
+        />
+      ))}
+    </span>
+  );
+}
+
+/** Dev-only floating control for switching between the two themes. */
 export function PaletteSwitcher() {
   const palette = useSyncExternalStore(subscribe, readPalette, () => DEFAULT_PALETTE);
   const active = PALETTES.find((item) => item.id === palette) ?? PALETTES[0];
@@ -29,65 +42,40 @@ export function PaletteSwitcher() {
     try { localStorage.setItem(PALETTE_STORAGE_KEY, value); } catch { /* storage unavailable */ }
   }
 
-  function cycle(step: number) {
-    const index = PALETTES.findIndex((item) => item.id === palette);
-    choose(PALETTES[(index + step + PALETTES.length) % PALETTES.length].id);
-  }
-
   return (
     <MorphPopover>
       <MorphPopoverTrigger>
-        <Button
-          variant="secondary"
-          aria-label={`Color palette: ${active.name}. Change palette`}
-          className="h-11 gap-2 rounded-md pl-2.5 pr-3.5 shadow-lg shadow-black/10 backdrop-blur"
-        >
-          <span aria-hidden="true" className="flex -space-x-1.5">
-            {active.swatches.map((color) => (
-              <span key={color} className="size-5 rounded-[3px] border-2 border-card ring-1 ring-foreground/15" style={{ backgroundColor: color }} />
-            ))}
-          </span>
-          <span className="text-xs font-semibold">{active.name}</span>
+        <Button variant="secondary" aria-label={`Theme: ${active.name}. Change theme`} className="brut-btn h-11 gap-2.5 pl-2.5 pr-3.5">
+          <Swatches colors={active.swatches} />
+          <span className="text-xs">{active.name}</span>
         </Button>
       </MorphPopoverTrigger>
-      <MorphPopoverContent side="top" align="end" sideOffset={10} radius={8} className="dev-popover w-[18.5rem] border border-border bg-popover p-4 text-popover-foreground">
-        <div className="mb-3 flex items-start justify-between gap-3">
+      <MorphPopoverContent side="top" align="end" sideOffset={14} radius={0} shadow={false} className="dev-popover brut-pop w-[19rem] p-4">
+        <div className="mb-4 flex items-start justify-between gap-3">
           <div>
-            <p className="text-sm font-semibold">Color palette</p>
-            <p className="text-xs text-muted-foreground">Dev preview · saved in this browser</p>
+            <p className="disp text-2xl">Theme</p>
+            <p className="mono mt-1 text-[10px]">Dev preview · saved in this browser</p>
           </div>
-          <span className="inline-flex items-center gap-1 rounded-sm bg-muted px-2 py-1 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
-            <PaletteIcon className="size-3" aria-hidden="true" /> Dev
-          </span>
+          <span className="dev-chip"><PaletteIcon className="size-3" aria-hidden="true" /> Dev</span>
         </div>
-        <ColorSelector value={palette} onValueChange={choose} name="palette">
-          <ColorSelectorLabel className="sr-only">Palette</ColorSelectorLabel>
-          <ColorSelectorList className="grid grid-cols-5 justify-items-center gap-2">
-            {PALETTES.map((item) => (
-              <ColorSelectorItem key={item.id} value={item.id} color={item.signature} label={item.name} />
-            ))}
-          </ColorSelectorList>
-        </ColorSelector>
-        <div className="mt-3 rounded-md border border-border bg-background p-3">
-          <div className="mb-2 flex items-center justify-between">
-            <span className="text-sm font-semibold">{active.name}</span>
-            <span className="text-[11px] text-muted-foreground">{active.mode} mode</span>
-          </div>
-          <div className="flex overflow-hidden rounded-sm border border-border">
-            {active.swatches.map((color) => (
-              <span key={color} className="h-9 flex-1" style={{ backgroundColor: color }} title={color} />
-            ))}
-          </div>
-          <div className="mt-1.5 flex text-[9.5px] uppercase tabular-nums text-muted-foreground">
-            {active.swatches.map((color) => (
-              <span key={color} className="flex-1 text-center">{color.slice(1)}</span>
-            ))}
-          </div>
-        </div>
-        <div className="mt-3 flex gap-2">
-          <Button variant="outline" size="sm" className="flex-1 rounded-md" onClick={() => cycle(-1)}>Previous</Button>
-          <Button variant="outline" size="sm" className="flex-1 rounded-md" onClick={() => cycle(1)}>Next</Button>
-        </div>
+        <fieldset className="grid gap-4">
+          <legend className="sr-only">Theme</legend>
+          {PALETTES.map((item) => (
+            <label key={item.id} className="theme-option">
+              <input type="radio" name="palette" value={item.id} checked={item.id === palette} onChange={() => choose(item.id)} />
+              <span>
+                <span className="mb-2 flex items-baseline justify-between gap-2">
+                  <span className="disp text-xl">{item.name}</span>
+                  <span className="mono text-[10px]">{item.swatches.length} colors</span>
+                </span>
+                <Swatches colors={item.swatches} size="lg" />
+                <span className="mono mt-1.5 flex text-[9px] tabular-nums">
+                  {item.swatches.map((color) => <span key={color} className="flex-1 text-center">{color.slice(1)}</span>)}
+                </span>
+              </span>
+            </label>
+          ))}
+        </fieldset>
       </MorphPopoverContent>
     </MorphPopover>
   );

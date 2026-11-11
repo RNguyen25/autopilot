@@ -1,23 +1,16 @@
-import type { ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import { ArrowRight, Check, Clock3, History, Leaf, Lock, Minimize2, PenLine, RefreshCw, ShieldCheck, Shuffle, Sparkles, Timer } from "lucide-react";
 import { AuthRedirect } from "@/components/auth-redirect";
+import { DisplayText } from "@/components/brut/display-text";
+import { MarqueeStrip } from "@/components/brut/marquee-strip";
+import { RevealSection } from "@/components/brut/reveal-section";
+import { Shapes, Terrazzo, type ShapeSpec } from "@/components/brut/shapes";
 import { LinkButton } from "@/components/link-button";
-import { AnimatedBadge } from "@/components/motion/animated-badge";
-import { BouncyAccordion, type BouncyAccordionItem } from "@/components/motion/bouncy-accordion";
 import { ButtonLink } from "@/components/motion/button/base";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/motion/card";
-import { Marquee } from "@/components/motion/marquee";
 import { NumberTicker } from "@/components/motion/number-ticker";
-import { ScrollReveal } from "@/components/motion/scroll-reveal";
-import { TextReveal } from "@/components/motion/text-reveal";
 import { TiltCard } from "@/components/motion/tilt-card";
-import { AmbientGlow, SiteFooter, SiteHeader } from "@/components/site-chrome";
+import { SiteFooter, SiteHeader } from "@/components/site-chrome";
 import { MODES } from "@/lib/local-planner";
-import { cn } from "@/lib/utils";
-
-const KICKER = "text-[11px] font-semibold uppercase tracking-[0.18em] text-muted-foreground";
-const SERIF = "font-serif font-normal italic";
-const TILE = "grid place-items-center rounded-md bg-highlight-soft text-highlight";
 
 const PREVIEW = [
   { time: "2:00 PM", title: "Ease into it", note: "Take a breath and get comfortable.", length: "15 min", locked: true },
@@ -26,250 +19,257 @@ const PREVIEW = [
   { time: "3:00 PM", title: "Step outside", note: "Fresh air, at your own pace.", length: "35 min" },
 ];
 
-const STEPS: { title: string; body: string; visual: ReactNode }[] = [
+const STEPS: { lead: string; mark: string; body: string; visual: ReactNode }[] = [
   {
-    title: "Pick your pace",
+    lead: "Pick your",
+    mark: "pace",
     body: "Six kinds of day, from a slow Lazy day to a focused Goal grind.",
     visual: (
-      <div className="flex flex-wrap gap-1.5 text-xs font-medium" aria-hidden="true">
+      <div className="lp-tags" aria-hidden="true">
         {MODES.slice(0, 3).map((mode, index) => (
-          <span key={mode.id} className={cn("inline-flex items-center gap-1.5 rounded-sm border px-2 py-1", index === 0 ? "border-foreground bg-card" : "border-border text-muted-foreground")}>
-            <span>{mode.symbol}</span>{mode.name}
-          </span>
+          <span key={mode.id} className={index === 0 ? "on" : undefined}>{mode.symbol} {mode.name}</span>
         ))}
       </div>
     ),
   },
   {
-    title: "Set a time and must-dos",
+    lead: "Set a",
+    mark: "time",
     body: "Thirty minutes to eight hours, plus up to four things that have to happen.",
     visual: (
-      <div className="space-y-2 text-sm font-medium tabular-nums" aria-hidden="true">
-        <div className="flex items-center gap-2">
-          <span className="rounded-sm border border-border bg-background px-2.5 py-1">2:00 PM</span>
-          <ArrowRight className="size-4 text-muted-foreground" />
-          <span className="rounded-sm border border-border bg-background px-2.5 py-1">4:00 PM</span>
-        </div>
-        <div className="flex items-center justify-between rounded-sm border border-border bg-background px-2.5 py-1 text-xs">
-          <span>Call Sam</span><span className="text-muted-foreground">25 min</span>
-        </div>
+      <div className="lp-time-demo" aria-hidden="true">
+        <div><span>2:00 PM</span><ArrowRight className="size-4" /><span>4:00 PM</span></div>
+        <span><span>Call Sam</span><span>25 min</span></span>
       </div>
     ),
   },
   {
-    title: "Live it, your way",
+    lead: "Live it,",
+    mark: "your way",
     body: "Lock, edit or swap anything. Then start the timer and check in when you’re done.",
     visual: (
-      <div className="flex flex-wrap gap-1.5 text-xs font-medium" aria-hidden="true">
-        <span className="inline-flex items-center gap-1 rounded-sm bg-primary px-2 py-1 text-primary-foreground"><Check className="size-3" /> Locked</span>
-        <span className="inline-flex items-center gap-1 rounded-sm border border-border px-2 py-1"><PenLine className="size-3" /> Edit</span>
-        <span className="inline-flex items-center gap-1 rounded-sm border border-border px-2 py-1"><Shuffle className="size-3" /> Swap</span>
+      <div className="lp-tags" aria-hidden="true">
+        <span className="on"><Check className="size-3" /> Locked</span>
+        <span><PenLine className="size-3" /> Edit</span>
+        <span><Shuffle className="size-3" /> Swap</span>
       </div>
     ),
   },
 ];
 
 const FEATURES = [
-  { icon: Lock, title: "Lock and swap", body: "Keep what you love in place. Swap anything that doesn’t fit, and regenerate the rest." },
-  { icon: Timer, title: "Focus view", body: "One activity at a time, with a timer that pauses when you do." },
-  { icon: Minimize2, title: "Fit the rest", body: "Running behind? Squeeze what’s left into 15, 30 or 60 minutes. Must-dos stay." },
-  { icon: Leaf, title: "Reset studio", body: "Short guided resets to meditate, wind down, focus or ease stress." },
-  { icon: History, title: "Your days", body: "Every block you plan, with what you finished and how it felt." },
-  { icon: Sparkles, title: "Learns gently", body: "Opt in and your check-ins shape future suggestions. Reset anytime." },
+  { icon: Lock, title: "Lock and swap", body: "Keep what you love in place. Swap anything that doesn’t fit, and regenerate the rest.", tc: "var(--paper)" },
+  { icon: Timer, title: "Focus view", body: "One activity at a time, with a timer that pauses when you do.", tc: "var(--field)" },
+  { icon: Minimize2, title: "Fit the rest", body: "Running behind? Squeeze what’s left into 15, 30 or 60 minutes. Must-dos stay.", tc: "var(--fill-pop)" },
+  { icon: Leaf, title: "Reset studio", body: "Short guided resets to meditate, wind down, focus or ease stress.", tc: "var(--fill-hot)" },
+  { icon: History, title: "Your days", body: "Every block you plan, with what you finished and how it felt.", tc: "var(--field)" },
+  { icon: Sparkles, title: "Learns gently", body: "Opt in and your check-ins shape future suggestions. Reset anytime.", tc: "var(--paper)" },
 ];
 
-const FAQ: BouncyAccordionItem[] = [
-  { id: "account", title: "Do I need an account?", description: "No. Guest plans stay on this device. Create an account if you want your plans and defaults to follow you.", icon: <ShieldCheck className="size-4" /> },
-  { id: "source", title: "Where do the plans come from?", description: "Curated plans are built instantly in your browser, no API needed. With the Autopilot API running and an OpenAI key, you can switch to AI ideas shaped by your day type and preferences.", icon: <Sparkles className="size-4" /> },
-  { id: "change", title: "What if my plans change mid-block?", description: "Use “Fit the rest” to squeeze what’s left into 15, 30 or 60 minutes. Completed steps and must-dos stay put, and you can undo it.", icon: <RefreshCw className="size-4" /> },
-  { id: "learn", title: "Does it learn from me?", description: "Only if you turn personalization on. Your check-ins then shape favorite and avoided activities, and you can reset learning at any time.", icon: <Leaf className="size-4" /> },
-  { id: "length", title: "How long can a block be?", description: "New plans run from 30 minutes to 8 hours, within the same day.", icon: <Clock3 className="size-4" /> },
+const FAQ = [
+  { id: "account", title: "Do I need an account?", body: "No. Guest plans stay on this device. Create an account if you want your plans and defaults to follow you.", icon: ShieldCheck, tc: "var(--fill-cool)" },
+  { id: "source", title: "Where do the plans come from?", body: "Curated plans are built instantly in your browser, no API needed. With the Autopilot API running and an OpenAI key, you can switch to AI ideas shaped by your day type and preferences.", icon: Sparkles, tc: "var(--fill-pop)" },
+  { id: "change", title: "What if my plans change mid-block?", body: "Use “Fit the rest” to squeeze what’s left into 15, 30 or 60 minutes. Completed steps and must-dos stay put, and you can undo it.", icon: RefreshCw, tc: "var(--field)" },
+  { id: "learn", title: "Does it learn from me?", body: "Only if you turn personalization on. Your check-ins then shape favorite and avoided activities, and you can reset learning at any time.", icon: Leaf, tc: "var(--fill-hot)" },
+  { id: "length", title: "How long can a block be?", body: "New plans run from 30 minutes to 8 hours, within the same day.", icon: Clock3, tc: "var(--fill-cool)" },
 ];
 
-function SectionHeading({ kicker, title, body, className }: { kicker: string; title: ReactNode; body?: string; className?: string }) {
+const HERO_SHAPES: ShapeSpec[] = [
+  { kind: "dots", x: -7, y: 74, w: 220, c: "var(--cool)", r: 10, desktop: true },
+  { kind: "squig", x: 34, y: 3, w: 210, c: "var(--pop)", r: -8 },
+  { kind: "tri", x: 55, y: 13, w: 110, c: "var(--hot)", r: 18, desktop: true },
+  { kind: "ring", x: 44, y: 90, w: 110, c: "var(--paper)", desktop: true },
+  { kind: "half", x: 87, y: 3, w: 180, c: "var(--pop)", r: -24 },
+  { kind: "zig", x: 60, y: 86, w: 200, c: "var(--cool)", r: 6 },
+  { kind: "plus", x: 93, y: 46, w: 86, c: "var(--paper)", r: 14, desktop: true },
+  { kind: "stripe", x: 88, y: 78, w: 160, c: "var(--hot)", r: -12 },
+];
+const HOW_SHAPES: ShapeSpec[] = [
+  { kind: "star", x: -3, y: 6, w: 150, c: "var(--field)", r: 8 },
+  { kind: "arc", x: 82, y: 2, w: 170, c: "var(--cool)", desktop: true },
+  { kind: "grid", x: 90, y: 66, w: 110, c: "var(--paper)", r: 12 },
+  { kind: "zig", x: 30, y: 90, w: 180, c: "var(--hot)", r: -4, desktop: true },
+];
+const FEAT_SHAPES: ShapeSpec[] = [
+  { kind: "half", x: 2, y: 82, w: 170, c: "var(--hot)", r: 20, desktop: true },
+  { kind: "squig", x: 70, y: 3, w: 200, c: "var(--field)", r: 6 },
+  { kind: "ring", x: 42, y: 4, w: 100, c: "var(--pop)", desktop: true },
+  { kind: "tri", x: 93, y: 80, w: 100, c: "var(--paper)", r: -16 },
+];
+const FAQ_SHAPES: ShapeSpec[] = [
+  { kind: "plus", x: 88, y: 8, w: 90, c: "var(--cool)", r: 10 },
+  { kind: "dots", x: -4, y: 70, w: 170, c: "var(--pop)", desktop: true },
+];
+const CTA_SHAPES: ShapeSpec[] = [
+  { kind: "star", x: 6, y: 12, w: 130, c: "var(--field)", r: -10 },
+  { kind: "squig", x: 72, y: 76, w: 220, c: "var(--paper)", r: 4 },
+  { kind: "grid", x: 84, y: 10, w: 110, c: "var(--cool)", desktop: true },
+  { kind: "tri", x: 8, y: 74, w: 100, c: "var(--pop)", r: 22, desktop: true },
+];
+
+// An 18-point starburst for the "right now" sticker.
+const BURST = Array.from({ length: 36 }, (_, i) => {
+  const angle = (Math.PI * i) / 18;
+  const radius = i % 2 === 0 ? 48 : 38;
+  return `${(50 + radius * Math.cos(angle)).toFixed(1)},${(50 + radius * Math.sin(angle)).toFixed(1)}`;
+}).join(" ");
+
+function SectionHead({ kicker, id, title, colors, body, tone = "b" }: { kicker: string; id: string; title: string[]; colors: string[]; body: string; tone?: "b" | "p" | "t" }) {
   return (
-    <div className={cn("max-w-2xl", className)}>
-      <p className={KICKER}><span className="mr-2 inline-block h-px w-6 bg-highlight align-middle" />{kicker}</p>
-      <h2 className="mt-4 text-4xl font-semibold leading-[1.02] tracking-[-0.04em] sm:text-5xl">{title}</h2>
-      {body && <p className="mt-4 text-lg leading-relaxed text-muted-foreground">{body}</p>}
+    <div className="lp-head">
+      <span className={`stick ${tone} mono`}>{kicker}</span>
+      <DisplayText as="h2" id={id} lines={title} colors={colors} />
+      <p>{body}</p>
     </div>
   );
 }
 
 function HeroPreview() {
   return (
-    <div className="relative mx-auto w-full max-w-[470px]">
-      <div aria-hidden="true" className="dot-grid absolute -inset-8 -z-10 [mask-image:radial-gradient(closest-side,black,transparent)]" />
-      <TiltCard max={6} className="skin-window rounded-lg border border-border bg-card shadow-[0_40px_90px_-40px_rgb(0_0_0/0.45)]">
-        <div role="img" aria-label="Preview of a two-hour Autopilot plan for a lazy day" className="p-5 sm:p-6">
+    <div className="lp-preview">
+      <TiltCard max={7} glare={false} className="lp-card">
+        <div role="img" aria-label="Preview of a two-hour Autopilot plan for a lazy day">
           <div aria-hidden="true">
-            <div className="flex items-center justify-between gap-3 border-b border-border pb-4">
-              <div className="flex items-center gap-3">
-                <span className={cn(TILE, "size-10 text-xl")}>✳</span>
-                <div>
-                  <p className="text-sm font-semibold">Lazy day</p>
-                  <p className="text-xs text-muted-foreground">2:00 – 4:00 PM · Curated</p>
-                </div>
+            <div className="lp-card-head">
+              <div className="lp-card-mode">
+                <span>✳</span>
+                <div><b>Lazy day</b><span className="mono">2:00 – 4:00 PM · 2 hr · Curated</span></div>
               </div>
-              <span className="rounded-sm bg-muted px-2 py-1 text-[11px] font-medium tabular-nums text-muted-foreground">2 hr</span>
             </div>
-            <p className="mt-4 text-2xl font-semibold leading-tight tracking-[-0.03em]">Here’s your plan<span className="text-highlight">.</span></p>
-            <ol className="mt-4">
-              {PREVIEW.map((item, index) => (
-                <li key={item.title} className="grid grid-cols-[52px_14px_minmax(0,1fr)] gap-x-2">
-                  <span className="pt-3 text-right text-[10px] font-medium tabular-nums text-muted-foreground">{item.time}</span>
-                  <span className="relative flex justify-center">
-                    <span className={cn("absolute w-px bg-border", index === 0 ? "bottom-0 top-4" : "inset-y-0")} />
-                    <span className={cn("relative mt-[15px] size-2 border-2", item.locked ? "border-highlight bg-highlight" : "border-foreground bg-card")} />
-                  </span>
-                  <span className={cn("mb-2 flex items-center gap-3 rounded-md border px-3 py-2.5", item.locked ? "border-highlight/50 bg-highlight-soft" : "border-border bg-background/70")}>
-                    <span className="min-w-0 flex-1">
-                      <span className="block text-sm font-semibold">{item.title}</span>
-                      <span className="block truncate text-xs text-muted-foreground">{item.note}</span>
-                    </span>
-                    {item.locked
-                      ? <span className="inline-flex items-center gap-1 rounded-sm bg-primary px-1.5 py-0.5 text-[10px] font-semibold text-primary-foreground"><Lock className="size-2.5" /> Locked</span>
-                      : <span className="text-[11px] font-medium tabular-nums text-muted-foreground">{item.length}</span>}
+            <p className="lp-card-title">Here’s your plan<span>.</span></p>
+            <ol>
+              {PREVIEW.map((item) => (
+                <li key={item.title}>
+                  <time>{item.time}</time>
+                  <span className={item.locked ? "lp-row locked" : "lp-row"}>
+                    <span><b>{item.title}</b><small>{item.note}</small></span>
+                    {item.locked ? <span className="mono inline-flex items-center gap-1"><Lock className="size-3" /> Locked</span> : <span className="mono">{item.length}</span>}
                   </span>
                 </li>
               ))}
             </ol>
-            <div className="mt-3 flex gap-2">
-              <span className="flex h-10 flex-1 items-center justify-center gap-2 rounded-md bg-primary text-sm font-medium text-primary-foreground">Start this block <ArrowRight className="size-4" /></span>
-              <span className="grid size-10 place-items-center rounded-md border border-border"><RefreshCw className="size-4" /></span>
+            <div className="lp-card-foot">
+              <span>Start this block <ArrowRight className="size-4" /></span>
+              <span><RefreshCw className="size-4" /></span>
             </div>
           </div>
         </div>
       </TiltCard>
-      <div aria-hidden="true" className="skin-chip absolute -bottom-6 -left-7 hidden rotate-[-3deg] items-center gap-2.5 rounded-md border border-border bg-card px-3.5 py-2.5 text-xs shadow-xl sm:flex">
-        <Timer className="size-4 text-highlight" />
-        <span><span className="block font-semibold">Right now</span><span className="tabular-nums text-muted-foreground">14:32 left</span></span>
+      <div className="lp-burst" aria-hidden="true">
+        <svg viewBox="0 0 100 100">
+          <polygon className="k" points={BURST} transform="translate(5,5)" />
+          <polygon points={BURST} style={{ fill: "var(--fill-hot)", stroke: "var(--ink)", strokeWidth: 3, strokeLinejoin: "round" }} />
+          <text x="50" y="42" textAnchor="middle" style={{ fill: "var(--ink)", fontSize: 11, letterSpacing: "0.06em" }}>Right now</text>
+          <text x="50" y="66" textAnchor="middle" style={{ fill: "var(--ink)", fontSize: 25 }}>14:32</text>
+        </svg>
       </div>
-      <div aria-hidden="true" className="skin-chip absolute -right-5 -top-5 hidden rotate-[4deg] items-center gap-2 rounded-md border border-border bg-card px-3.5 py-2 text-xs font-medium shadow-xl sm:flex">
-        <Shuffle className="size-3.5 text-highlight" /> Swapped for something better
-      </div>
+      <span className="lp-tag stick p mono inline-flex items-center gap-2" aria-hidden="true"><Shuffle className="size-3.5" /> Swapped for something better</span>
     </div>
   );
 }
 
 export default function Home() {
   return (
-    <div className="relative isolate flex min-h-screen flex-col overflow-x-clip">
+    <div className="lp">
       <AuthRedirect />
-      <AmbientGlow />
-      <SiteHeader />
 
-      <main className="relative z-10 flex-1">
-        <section aria-labelledby="heroTitle" className="mx-auto grid max-w-6xl grid-cols-1 items-center gap-16 px-5 pb-20 pt-10 sm:px-8 lg:grid-cols-[1.05fr_0.95fr] lg:pb-28 lg:pt-16">
-          <div>
-            <AnimatedBadge status="neutral" icon={<Sparkles className="size-3.5" />} className="rounded-md bg-card">Six kinds of day · Guest or account</AnimatedBadge>
-            <h1 id="heroTitle" className="mt-7 text-[clamp(3.2rem,8vw,6.4rem)] font-semibold leading-[0.92] tracking-[-0.055em]">
-              <TextReveal text="Free time," />
-              <TextReveal text="figured out." delay={0.18} className={cn(SERIF, "pb-2 text-highlight")} />
-            </h1>
-            <p className="mt-6 max-w-md text-lg leading-relaxed text-muted-foreground">Pick a feeling, set a time, and Autopilot takes care of what comes next. Less time deciding, more time actually doing.</p>
-            <div className="mt-9 flex flex-wrap items-center gap-3">
-              <LinkButton href="/plan" size="lg" className="gap-2.5 rounded-md pl-7 pr-6">Make my plan <ArrowRight className="size-4" aria-hidden="true" /></LinkButton>
-              <ButtonLink href="#how" variant="ghost" size="lg" className="rounded-md">See how it works</ButtonLink>
+      <main className="flex-1">
+        <section aria-labelledby="heroTitle" className="lp-sec lp-hero">
+          <Shapes items={HERO_SHAPES} />
+          <SiteHeader />
+          <div className="lp-wrap lp-hero-grid">
+            <div>
+              <span className="stick b mono">Six kinds of day · Guest or account</span>
+              <DisplayText id="heroTitle" className="lp-h1" lines={["Free time,", "figured out."]} />
+              <p className="lp-sub"><span>Pick a feeling. Set a time. Go.</span></p>
+              <p className="lp-blurb">Autopilot takes care of what comes next. <b>Less time deciding</b>, more time actually doing.</p>
+              <div className="lp-cta-row">
+                <LinkButton href="/plan" size="lg" className="brut-btn">Make my plan <ArrowRight className="size-4" aria-hidden="true" /></LinkButton>
+                <ButtonLink href="#how" variant="secondary" size="lg" className="brut-btn">See how it works</ButtonLink>
+              </div>
+              <p className="lp-note"><ShieldCheck className="size-4" aria-hidden="true" /> No account needed. Guest plans stay on your device.</p>
             </div>
-            <p className="mt-7 flex items-center gap-2 text-sm text-muted-foreground"><ShieldCheck className="size-4 text-highlight" aria-hidden="true" /> No account needed. Guest plans stay on your device.</p>
+            <HeroPreview />
           </div>
-          <HeroPreview />
         </section>
 
-        <section aria-label="Kinds of day" className="border-y border-border bg-card/40 py-5">
-          <Marquee speed={50} gap="0.75rem">
-            {MODES.map((mode) => (
-              <span key={mode.id} className="skin-chip inline-flex items-center gap-2.5 whitespace-nowrap rounded-md border border-border bg-background px-4 py-2 text-sm">
-                <span className="text-highlight" aria-hidden="true">{mode.symbol}</span>
-                <span className="font-medium">{mode.name}</span>
-                <span className="text-muted-foreground">{mode.short}</span>
-              </span>
-            ))}
-          </Marquee>
-        </section>
+        <MarqueeStrip items={MODES.map((mode) => `${mode.name} · ${mode.short}`)} label="Kinds of day" />
 
-        <section id="how" aria-labelledby="howTitle" className="mx-auto max-w-6xl scroll-mt-6 px-5 py-24 sm:px-8 lg:py-32">
-          <ScrollReveal>
-            <SectionHeading kicker="How it works" title={<span id="howTitle">Three steps. <span className={cn(SERIF, "text-highlight")}>Zero</span> overthinking.</span>} body="Just enough structure to get on with living." />
-          </ScrollReveal>
-          <ol className="mt-14 grid gap-4 md:grid-cols-3">
-            {STEPS.map((step, index) => (
-              <li key={step.title} className="h-full">
-                <ScrollReveal delay={index * 0.08} className="h-full">
-                  <Card data-window-title={`Step ${index + 1}`} className="h-full rounded-lg bg-card">
-                    <CardHeader>
-                      <span className={cn(SERIF, "text-5xl leading-none text-highlight")} aria-hidden="true">0{index + 1}</span>
-                      <CardTitle as="h3" className="mt-6 text-xl tracking-[-0.02em]">{step.title}</CardTitle>
-                      <CardDescription>{step.body}</CardDescription>
-                    </CardHeader>
-                    <CardContent className="mt-auto">
-                      <div className="rounded-md bg-muted/70 p-4">{step.visual}</div>
-                    </CardContent>
-                  </Card>
-                </ScrollReveal>
-              </li>
-            ))}
-          </ol>
-        </section>
+        <RevealSection id="how" aria-labelledby="howTitle" className="lp-sec lp-how">
+          <Shapes items={HOW_SHAPES} />
+          <div className="lp-wrap">
+            <SectionHead kicker="How it works" id="howTitle" title={["Three steps.", "Zero overthinking."]} colors={["var(--field)", "var(--paper)", "var(--cool)", "var(--hot)"]} body="Just enough structure to get on with living." />
+            <ol className="lp-steps">
+              {STEPS.map((step, index) => (
+                <li key={step.mark} className="lp-step rv" style={{ "--k": index } as CSSProperties}>
+                  <div className="lp-step-top">
+                    <span className="lp-no">0{index + 1}</span>
+                    <span className="mono">Step {index + 1} of 3</span>
+                  </div>
+                  <h3>{step.lead} <em>{step.mark}</em></h3>
+                  <p>{step.body}</p>
+                  <div className="lp-visual">{step.visual}</div>
+                </li>
+              ))}
+            </ol>
+          </div>
+        </RevealSection>
 
-        <section id="features" aria-labelledby="featuresTitle" className="scroll-mt-6 border-y border-border bg-card/40">
-          <div className="mx-auto grid max-w-6xl grid-cols-1 gap-14 px-5 py-24 sm:px-8 lg:grid-cols-[0.85fr_1.15fr] lg:items-center lg:py-32">
-            <ScrollReveal>
-              <SectionHeading kicker="Built for real life" title={<span id="featuresTitle">A plan that <span className={cn(SERIF, "text-highlight")}>listens.</span></span>} body="Nothing is set in stone. The plan bends around your day — not the other way round." />
-              <dl className="mt-10 grid grid-cols-3 gap-4 border-t border-border pt-8">
-                <div>
-                  <dt className="text-xs text-muted-foreground">Kinds of day</dt>
-                  <dd className="mt-1 text-3xl font-semibold tracking-[-0.04em]"><NumberTicker value={MODES.length} /></dd>
-                </div>
-                <div>
-                  <dt className="text-xs text-muted-foreground">Must-dos per plan</dt>
-                  <dd className="mt-1 text-3xl font-semibold tracking-[-0.04em]"><NumberTicker value={4} /></dd>
-                </div>
-                <div>
-                  <dt className="text-xs text-muted-foreground">Longest block</dt>
-                  <dd className="mt-1 text-3xl font-semibold tracking-[-0.04em]"><NumberTicker value={8} suffix={"\u00a0hr"} /></dd>
-                </div>
+        <MarqueeStrip tone="cool" reverse items={["Lock it", "Swap it", "Fit the rest", "Focus view", "Reset studio", "Check in"]} />
+
+        <RevealSection id="features" aria-labelledby="featuresTitle" className="lp-sec lp-feat">
+          <Shapes items={FEAT_SHAPES} />
+          <div className="lp-wrap lp-feat-grid">
+            <div>
+              <SectionHead kicker="Built for real life" id="featuresTitle" title={["A plan that", "listens."]} colors={["var(--field)", "var(--paper)", "var(--pop)", "var(--hot)"]} body="Nothing is set in stone. The plan bends around your day — not the other way round." tone="p" />
+              <dl className="lp-read rv">
+                <div><dd><NumberTicker value={MODES.length} /></dd><dt>Kinds of day</dt></div>
+                <div><dd><NumberTicker value={4} /></dd><dt>Must-dos per plan</dt></div>
+                <div><dd><NumberTicker value={8} suffix={" hr"} /></dd><dt>Longest block</dt></div>
               </dl>
-            </ScrollReveal>
-            <div className="grid gap-3 sm:grid-cols-2">
-              {FEATURES.map(({ icon: Icon, title, body }, index) => (
-                <ScrollReveal key={title} delay={index * 0.05} className="h-full">
-                  <Card size="compact" data-window-title={title} className="h-full rounded-lg bg-background">
-                    <CardHeader>
-                      <span className={cn(TILE, "size-10")}><Icon className="size-5" aria-hidden="true" /></span>
-                      <CardTitle as="h3" className="mt-5 text-lg">{title}</CardTitle>
-                      <CardDescription>{body}</CardDescription>
-                    </CardHeader>
-                  </Card>
-                </ScrollReveal>
+            </div>
+            <ul className="lp-tiles">
+              {FEATURES.map(({ icon: Icon, title, body, tc }, index) => (
+                <li key={title} className="lp-tile rv" style={{ "--tc": tc, "--k": index } as CSSProperties}>
+                  <span className="lp-tile-icon"><Icon className="size-6" aria-hidden="true" /></span>
+                  <h3>{title}</h3>
+                  <p>{body}</p>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </RevealSection>
+
+        <MarqueeStrip tone="pop" items={["Less deciding", "More living", "No account needed", "Your days, your way"]} />
+
+        <RevealSection id="faq" aria-labelledby="faqTitle" className="lp-sec lp-faq">
+          <Terrazzo />
+          <Shapes items={FAQ_SHAPES} />
+          <div className="lp-wrap lp-faq-grid">
+            <SectionHead kicker="Questions" id="faqTitle" title={["Good to", "know."]} colors={["var(--hot)", "var(--field)", "var(--cool)", "var(--pop)"]} body="Short answers, so you can get back to your free time." />
+            <div className="lp-faq-list">
+              {FAQ.map(({ id, title, body, icon: Icon, tc }, index) => (
+                <details key={id} className="lp-q rv" open={index === 0} style={{ "--tc": tc, "--k": index } as CSSProperties}>
+                  <summary>
+                    <span><Icon className="size-4" aria-hidden="true" /></span>
+                    <span>{title}</span>
+                    <span aria-hidden="true">+</span>
+                  </summary>
+                  <p>{body}</p>
+                </details>
               ))}
             </div>
           </div>
-        </section>
+        </RevealSection>
 
-        <section id="faq" aria-labelledby="faqTitle" className="mx-auto grid max-w-6xl scroll-mt-6 grid-cols-1 gap-12 px-5 py-24 sm:px-8 lg:grid-cols-[0.8fr_1.2fr] lg:py-32">
-          <ScrollReveal>
-            <SectionHeading kicker="Questions" title={<span id="faqTitle">Good to <span className={cn(SERIF, "text-highlight")}>know.</span></span>} body="Short answers, so you can get back to your free time." />
-          </ScrollReveal>
-          <ScrollReveal delay={0.08}>
-            <BouncyAccordion items={FAQ} defaultValue="account" classNames={{ icon: "text-highlight" }} />
-          </ScrollReveal>
-        </section>
-
-        <section aria-labelledby="ctaTitle" className="mx-auto max-w-6xl px-5 pb-24 sm:px-8">
-          <ScrollReveal>
-            <div data-window-title="autopilot.exe" className="skin-blue-window relative overflow-hidden rounded-xl bg-primary px-6 py-16 text-center text-primary-foreground sm:px-12 sm:py-20">
-              <div aria-hidden="true" className="ambient-glow -left-24 -top-32 size-80 bg-glow-a" style={{ opacity: 0.35 }} />
-              <div aria-hidden="true" className="ambient-glow -bottom-40 -right-20 size-96 bg-glow-b" style={{ opacity: 0.35 }} />
-              <div className="relative">
-                <h2 id="ctaTitle" className="text-4xl font-semibold leading-[1] tracking-[-0.045em] sm:text-6xl">Your next free block<br /><span className={cn(SERIF, "opacity-80")}>is waiting.</span></h2>
-                <p className="mx-auto mt-5 max-w-md opacity-75">Pick a feeling and a time. We’ll handle the rest.</p>
-                <LinkButton href="/plan" size="lg" variant="secondary" className="mt-9 gap-2.5 rounded-md pl-7 pr-6">Make my plan <ArrowRight className="size-4" aria-hidden="true" /></LinkButton>
-              </div>
-            </div>
-          </ScrollReveal>
-        </section>
+        <RevealSection aria-labelledby="ctaTitle" className="lp-sec lp-cta">
+          <Shapes items={CTA_SHAPES} />
+          <div className="lp-wrap">
+            <DisplayText as="h2" id="ctaTitle" lines={["Your next free block", "is waiting."]} colors={["var(--field)", "var(--paper)", "var(--cool)"]} />
+            <p>Pick a feeling and a time. We’ll handle the rest.</p>
+            <LinkButton href="/plan" size="lg" variant="secondary" className="brut-btn rv">Make my plan <ArrowRight className="size-4" aria-hidden="true" /></LinkButton>
+          </div>
+        </RevealSection>
       </main>
 
       <SiteFooter />

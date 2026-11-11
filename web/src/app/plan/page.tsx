@@ -17,8 +17,8 @@ import { StatefulButton } from "@/components/motion/button/stateful";
 import { CenterMorphModal, CenterMorphModalContent } from "@/components/motion/center-morph-modal";
 import { Input } from "@/components/motion/input";
 import { NumberTicker } from "@/components/motion/number-ticker";
-import { TextReveal } from "@/components/motion/text-reveal";
 import { BrandMark } from "@/components/site-chrome";
+import { DisplayText } from "@/components/brut/display-text";
 import { cn } from "@/lib/utils";
 import { claudeModelLabel, useDevAi } from "@/lib/dev-ai";
 import { DEV_TOOLS } from "@/lib/dev-tools";
@@ -30,7 +30,7 @@ import {
 type Editor = { id: string; title: string; description: string };
 const itemKey = (item: Activity) => [item.start_time, item.end_time, item.title, item.description].join("|");
 const id = () => crypto.randomUUID();
-const BTN = "rounded-md";
+const BTN = "brut-btn";
 const modeInfo = (mode: DayMode) => MODES.find((item) => item.id === mode) ?? MODES[0];
 const normalizedTitle = normalizeActivityTitle;
 function isValidMustDoTitle(title: string) {
@@ -437,7 +437,7 @@ function Planner({account}: {account: Account}) {
     <main>
       {storage.error && <div className="sync-banner" role="status">{storage.error}{!ready && <button type="button" onClick={() => void storage.initialize()}>Retry loading account</button>}</div>}
       {ready && <details className="learning-panel"><summary>{account.auth ? "Account defaults & personalization" : "Personalization on this device"}</summary><p>Learn from your check-ins to suggest activities and a pace you like.</p><label><input type="checkbox" checked={storage.enabled} onChange={storage.toggleLearning} /> Use feedback to personalize suggestions</label><p>Favorites: {storage.signals.favorite_titles.join(", ") || "None yet"}</p><p>Avoided: {storage.signals.avoided_titles.join(", ") || "None yet"}</p><p>{storage.signals.feedback_count} check-ins · Preferred pace: {storage.signals.preferred_day_type ? modeInfo(storage.signals.preferred_day_type).name : "Still learning"}</p><button className="button light" type="button" onClick={() => void storage.resetLearning()}>Reset learning</button>{account.auth && <><p>Saved defaults: {storage.me?.profile.preferences ? `${modeInfo(storage.me.profile.preferences.day_type).name}, ${storage.me.profile.preferences.energy} energy, ${storage.me.profile.preferences.budget} budget, ${storage.me.profile.preferences.place}` : "Loading…"}</p><button className="button light" type="button" onClick={() => void storage.profileChange({preferences})}>Save current choices as defaults</button>{storage.guestCount > 0 && <><p>{storage.guestCount} guest plans are available on this device. Importing keeps the originals and pauses timers and reminders.</p><button className="button dark" type="button" onClick={() => void storage.importGuest()}>Import guest plans</button></>}</>}</details>}
-      {account.auth && Object.entries(storage.sync).map(([id,state]) => <div className="sync-banner" role="status" key={id}><AnimatedBadge size="sm" status={state.status === "saved" ? "success" : state.status === "pending" ? "loading" : "warning"} className="rounded-md border-border bg-card text-highlight dark:text-highlight" /><span>{state.status === "saved" ? "Plan saved" : state.status === "pending" ? "Saving plan…" : state.message}</span>{state.status === "error" && <button type="button" onClick={() => storage.retry(id)}>Retry save</button>}{state.status === "conflict" && <><button type="button" onClick={() => void storage.resolveConflict(id,true)}>Save my version over latest</button><button type="button" onClick={() => void storage.resolveConflict(id,false)}>Use latest saved version</button></>}</div>)}
+      {account.auth && Object.entries(storage.sync).map(([id,state]) => <div className="sync-banner" role="status" key={id}><AnimatedBadge size="sm" status={state.status === "saved" ? "success" : state.status === "pending" ? "loading" : "warning"} className="border-[2.5px] border-ink bg-paper text-ink" /><span>{state.status === "saved" ? "Plan saved" : state.status === "pending" ? "Saving plan…" : state.message}</span>{state.status === "error" && <button type="button" onClick={() => storage.retry(id)}>Retry save</button>}{state.status === "conflict" && <><button type="button" onClick={() => void storage.resolveConflict(id,true)}>Save my version over latest</button><button type="button" onClick={() => void storage.resolveConflict(id,false)}>Use latest saved version</button></>}</div>)}
 
       {!ready ? <div className="loading-state" role="status"><span>✳</span><ThinkingShimmer>Picking up where you left off…</ThinkingShimmer></div> : tab === "reset" ? <WellbeingStudio planActivity={active?.title} /> : tab === "history" ? <section className="history-view animate-in">
         <p className="eyebrow">THE DAYS YOU MADE YOURS</p>
@@ -452,7 +452,7 @@ function Planner({account}: {account: Account}) {
       </section> : !session ? <div className="setup-view animate-in">
         <section className="intro">
           <p className="eyebrow">A LITTLE LESS DECIDING</p>
-          <h1><TextReveal text="Make room for" /><TextReveal as="em" text="what matters." delay={0.15} /></h1>
+          <DisplayText lines={[{ text: "Make room for", solid: true }, "what matters."]} />
           <p className="hero-copy">Your free time has potential. Pick a feeling, set a time, and we’ll take care of what comes next.</p>
           <div className="quick-start"><Button size="lg" className={BTN} disabled={working} onClick={quickPlan}><Sparkles className="size-4" aria-hidden="true" /> Pick for me <ArrowRight className="size-4" aria-hidden="true" /></Button><span>A simple 60-minute plan shaped by your choices.</span></div>
           <div className="section-title"><small>01 / PICK YOUR PACE</small><h2>How do you want to feel?</h2><p>There’s no wrong kind of day.</p></div>
@@ -517,10 +517,10 @@ function Planner({account}: {account: Account}) {
     </main>
     <footer><strong>autopilot<span>.</span></strong><span>Less deciding. More living.</span><span>Made for the in-between moments. <Link href="/">About Autopilot</Link></span></footer>
     <CenterMorphModal open={editOpen && editing !== null} onOpenChange={(open) => { if (!open) setEditOpen(false); }}>
-      <CenterMorphModalContent ariaLabel="Edit activity" closeButtonLabel="Close editor" className="max-w-[28rem] bg-card text-card-foreground" backdropClassName="bg-foreground/20">
+      <CenterMorphModalContent ariaLabel="Edit activity" closeButtonLabel="Close editor" className="brut-modal max-w-[28rem]" backdropClassName="brut-backdrop">
         {editing && <form className="edit-modal" onSubmit={saveEdit}>
           <div className="modal-head"><div><small>MAKE IT YOURS</small><h2 id="edit-title">Edit activity</h2></div></div>
-          <Input label="Activity" maxLength={120} required value={editing.title} onChange={(title) => setEditing((current) => current && { ...current, title })} classNames={{ root: "modal-field", label: "modal-label", field: "rounded-md bg-background" }} />
+          <Input label="Activity" maxLength={120} required value={editing.title} onChange={(title) => setEditing((current) => current && { ...current, title })} classNames={{ root: "modal-field", label: "modal-label", field: "brut-field" }} />
           <label><span>Details</span><textarea rows={3} maxLength={2000} required value={editing.description} onChange={(event) => { const description = event.target.value; setEditing((current) => current && { ...current, description }); }} /></label>
           <p>Your edited activity will stay locked in this plan.</p>
           {editError && <p className="error" role="alert">{editError}</p>}
