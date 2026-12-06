@@ -206,17 +206,33 @@ export function generateLocalPlan(options: LocalPlanOptions): Activity[] {
   ordered.sort((a,b) => Number(favorites.has(key(b.title)))-Number(favorites.has(key(a.title))) || Number(previous.has(key(a.title)))-Number(previous.has(key(b.title))));
   const result: Activity[] = [...locked];
   for (const gap of gaps) {
+    const tasks = gap.must;
+    const requiredMinutes = tasks.reduce((sum,item) => sum+item.duration_minutes,0);
+    const slack = gap.end-gap.start-requiredMinutes;
+    const slots = tasks.length+1;
+    const padding = Math.floor(slack/slots), extra = slack%slots;
+    const spans: {start:number;end:number}[] = [];
     let position = gap.start;
-    for (const task of gap.must) { result.push({title:task.title,description:"Make room for what matters to you.",start_time:minutesToTime(position),end_time:minutesToTime(position+task.duration_minutes)}); position += task.duration_minutes; }
-    const remaining = gap.end-position;
-    if (!remaining) continue;
-    if (!ordered.length) throw new Error("No ideas remain for the open time. Change preferences or start a new plan.");
-    const count = Math.min(8,Math.max(1,Math.round(remaining/42)),Math.max(1,Math.floor(remaining/15)));
-    for (let index=0;index<count;index++) {
-      const opener = position === start && !locked.length && !gap.must.length ? ordered.find(idea => idea.title === OPENERS[options.mode] && !previous.has(key(idea.title)) && !used.has(key(idea.title))) : undefined;
-      const idea = opener ?? ordered.find(item => !used.has(key(item.title))) ?? ordered[index%ordered.length];
-      const duration = Math.floor(remaining/count)+(index < remaining%count ? 1 : 0);
-      result.push({title:idea.title,description:idea.description,start_time:minutesToTime(position),end_time:minutesToTime(position+duration)}); position += duration; used.add(key(idea.title));
+    for (let index=0;index<tasks.length;index++) {
+      const task = tasks[index];
+      const taskStart = position + padding + (index < extra ? 1 : 0);
+      if (taskStart > position) spans.push({start:position,end:taskStart});
+      result.push({title:task.title,description:"Make room for what matters to you.",start_time:minutesToTime(taskStart),end_time:minutesToTime(taskStart+task.duration_minutes)});
+      position = taskStart+task.duration_minutes;
+    }
+    if (position < gap.end) spans.push({start:position,end:gap.end});
+    for (const span of spans) {
+      const remaining = span.end-span.start;
+      if (!remaining) continue;
+      if (!ordered.length) throw new Error("No ideas remain for the open time. Change preferences or start a new plan.");
+      const count = Math.min(8,Math.max(1,Math.round(remaining/42)),Math.max(1,Math.floor(remaining/15)));
+      let fillPosition = span.start;
+      for (let index=0;index<count;index++) {
+        const opener = fillPosition === start && !locked.length && !tasks.length ? ordered.find(idea => idea.title === OPENERS[options.mode] && !previous.has(key(idea.title)) && !used.has(key(idea.title))) : undefined;
+        const idea = opener ?? ordered.find(item => !used.has(key(item.title))) ?? ordered[index%ordered.length];
+        const duration = Math.floor(remaining/count)+(index < remaining%count ? 1 : 0);
+        result.push({title:idea.title,description:idea.description,start_time:minutesToTime(fillPosition),end_time:minutesToTime(fillPosition+duration)}); fillPosition += duration; used.add(key(idea.title));
+      }
     }
   }
   if (result.length > 64) throw new Error("This plan would contain more than 64 activities. Reduce locked activities or use a shorter block.");

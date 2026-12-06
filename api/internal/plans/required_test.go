@@ -58,7 +58,7 @@ func TestMustDosReserveExactDurationsAndCountMatchingLocksOnce(t *testing.T) {
 	counts := map[string]int{}
 	for _, item := range result.Activities {
 		counts[item.Title]++
-		if item.Title == "  Finish the draft  " && (item.StartTime != "09:35" || item.EndTime != "10:12") {
+		if item.Title == "  Finish the draft  " && (item.StartTime != "09:59" || item.EndTime != "10:36") {
 			t.Fatalf("must-do duration or title changed: %+v", item)
 		}
 		if item.Title == "Call the office" && item != input.LockedActivities[0] {
@@ -68,7 +68,7 @@ func TestMustDosReserveExactDurationsAndCountMatchingLocksOnce(t *testing.T) {
 	if counts["  Finish the draft  "] != 1 || counts["Call the office"] != 1 {
 		t.Fatalf("must-dos missing or duplicated: %+v", result)
 	}
-	if len(g.calls) != 2 || g.calls[0].minutes != 20 || g.calls[1].minutes != 48 {
+	if len(g.calls) != 3 || g.calls[0].minutes != 20 || g.calls[1].minutes != 24 || g.calls[2].minutes != 24 {
 		t.Fatalf("must-dos were not reserved before filling: %+v", g.calls)
 	}
 	for _, call := range g.calls {
@@ -180,7 +180,7 @@ func TestRequestDayTypePreferencesAndPersonalizationReachGenerator(t *testing.T)
 				day = "lazy"
 			}
 			want := generator.PlanOptions{DayType: day, Preferences: input.Preferences, Personalization: input.Personalization}
-			if len(g.options) != 1 || !reflect.DeepEqual(g.options[0], want) || g.calls[0].minutes != 47 || result.Source != "ai" {
+			if !reflect.DeepEqual(g.options, []generator.PlanOptions{want, want}) || len(g.calls) != 2 || g.calls[0].minutes != 24 || g.calls[1].minutes != 23 || result.Source != "ai" {
 				t.Fatalf("bad generator mapping: %+v %+v %+v", g.options, g.calls, result)
 			}
 		})
@@ -262,7 +262,7 @@ func TestExplicitCustomizedAIErrorNeverFallsBackToDemo(t *testing.T) {
 	}}
 	rr := post(t, NewHandler(Options{Local: local, AI: ai}), `{"start_time":"10:00","end_time":"11:00","mode":"ai","day_type":"active","preferences":{"energy":"low","budget":"free","place":"home","must_dos":[{"title":"Required","duration_minutes":15}]}}`)
 	message := assertJSONError(t, rr, http.StatusBadGateway)
-	if !strings.Contains(message, "quota is used up") || len(local.calls) != 0 || len(ai.calls) != 1 || ai.calls[0].minutes != 45 {
+	if !strings.Contains(message, "quota is used up") || len(local.calls) != 0 || len(ai.calls) != 1 || ai.calls[0].minutes != 23 {
 		t.Fatalf("unexpected provider behavior: %q local %+v AI %+v", message, local.calls, ai.calls)
 	}
 }

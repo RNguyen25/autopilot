@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, lazy, useEffect, useRef, useState, type FormEvent } from "react";
+import { Suspense, lazy, useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { generatePlan, getApiHealth, type Activity, type PlanMode } from "@/lib/plans";
 import { fitRemaining } from "@/lib/adaptive-plan";
 import AccountPanel from "@/components/AccountPanel";
@@ -189,6 +189,9 @@ function Planner({account}: {account: Account}) {
   const active = session?.phase === "running" ? session.items.find((item) => item.id === session.activeItemId && item.status === "pending") ?? session.items.find((item) => item.status === "pending") : undefined;
   const todaySessions = sessionsOnDay([session, ...history]);
   function openComposer(kind: PostKind) { setFocusOpen(false); setComposer({ open: true, kind }); }
+  const handleEditOpenChange = useCallback((open: boolean) => {
+    if (!open) setEditOpen(false);
+  }, []);
   const elapsedMs = session ? (session.timerElapsedMs ?? 0) + (session.timerStartedAt ? Math.max(0, now - session.timerStartedAt) : 0) : 0;
   const remainingMs = active ? Math.max(0, (timeToMinutes(active.end_time) - timeToMinutes(active.start_time)) * 60000 - elapsedMs) : 0;
   const remainingLabel = String(Math.floor(remainingMs / 60000)).padStart(2, "0") + ":" + String(Math.floor(remainingMs / 1000) % 60).padStart(2, "0");
@@ -538,7 +541,7 @@ function Planner({account}: {account: Account}) {
     </main>
     <footer><strong>autopilot<span>.</span></strong><span>Less deciding. More living.</span><span>Made for the in-between moments. <Link href="/">About Autopilot</Link></span></footer>
     <Composer open={composer.open} onOpenChange={(open) => setComposer((current) => ({ ...current, open }))} social={social} session={session} daySessions={todaySessions} initialKind={composer.kind} onPosted={() => setTab("feed")} />
-    <CenterMorphModal open={editOpen && editing !== null} onOpenChange={(open) => { if (!open) setEditOpen(false); }}>
+    <CenterMorphModal open={editOpen && editing !== null} onOpenChange={handleEditOpenChange}>
       <CenterMorphModalContent ariaLabel="Edit activity" closeButtonLabel="Close editor" className="brut-modal max-w-[28rem]" backdropClassName="brut-backdrop">
         {editing && <form className="edit-modal" onSubmit={saveEdit}>
           <div className="modal-head"><div><small>MAKE IT YOURS</small><h2 id="edit-title">Edit activity</h2></div></div>

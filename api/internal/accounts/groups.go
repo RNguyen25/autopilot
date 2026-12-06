@@ -55,6 +55,8 @@ func groupFail(w http.ResponseWriter, e error) {
 		fail(w, 403, "Only the group owner can manage invites or delete this group. Owners must delete their group instead of leaving.")
 	case errors.Is(e, errGroupMissing):
 		fail(w, 404, "Group or invitation unavailable. The link may have expired or been revoked, or you may no longer be a member.")
+	case errors.Is(e, errStorageSchema):
+		fail(w, 503, "Group storage needs a Supabase database update. Your changes have not been saved.")
 	default:
 		storageFail(w, e)
 	}
