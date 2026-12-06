@@ -60,6 +60,7 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	methods := ""
 	id := ""
+	socialMethods, socialID, isSocial := socialRoute(r.URL.Path)
 	switch {
 	case r.URL.Path == "/me":
 		methods = "GET, PATCH, OPTIONS"
@@ -87,6 +88,8 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		if validUUID(id) {
 			methods = "GET, PUT, DELETE, OPTIONS"
 		}
+	case isSocial:
+		methods, id = socialMethods, socialID
 	}
 	if methods == "" {
 		fail(w, 404, "Endpoint not found.")
@@ -143,6 +146,10 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	if r.URL.Path == "/groups" || strings.HasPrefix(r.URL.Path, "/groups/") {
 		h.groups(w, r, token, id)
+		return
+	}
+	if isSocial {
+		h.social(w, r, token, uid, id)
 		return
 	}
 	h.plans(w, r, token, uid, id)
@@ -220,11 +227,11 @@ func (h *handler) rest(ctx context.Context, token, method, path string, query ur
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		var problem struct {
+			Code string `json:"code"`
+		}
+		_ = json.NewDecoder(io.LimitReader(resp.Body, 8192)).Decode(&problem)
 		if strings.HasPrefix(path, "rpc/group_") {
-			var problem struct {
-				Code string `json:"code"`
-			}
-			_ = json.NewDecoder(io.LimitReader(resp.Body, 8192)).Decode(&problem)
 			switch problem.Code {
 			case "PT400":
 				return errGroupInvalid
@@ -239,6 +246,10 @@ func (h *handler) rest(ctx context.Context, token, method, path string, query ur
 		if resp.StatusCode == 409 {
 			return errConflict
 		}
+		switch problem.Code {
+		case "PGRST202", "PGRST204", "PGRST205", "42P01", "42703":
+			return errStorageSchema
+		}
 		return errors.New("account data API unavailable")
 	}
 	if out != nil {
@@ -248,6 +259,7 @@ func (h *handler) rest(ctx context.Context, token, method, path string, query ur
 }
 
 var errConflict = errors.New("revision conflict")
+var errStorageSchema = errors.New("storage schema is missing or stale")
 
 const profileColumns = "user_id,display_name,preferences,personalization_enabled,learning_reset_at,revision,updated_at"
 const planColumns = "id,schema_version,session,revision,created_at,updated_at"
@@ -255,6 +267,8 @@ const planColumns = "id,schema_version,session,revision,created_at,updated_at"
 func storageFail(w http.ResponseWriter, e error) {
 	if errors.Is(e, errConflict) {
 		fail(w, 409, "This record changed. Reload before saving again.")
+	} else if errors.Is(e, errStorageSchema) {
+		fail(w, 503, "Account storage needs a Supabase database update. Your changes have not been saved.")
 	} else {
 		fail(w, 503, "Account storage is temporarily unavailable. Your changes have not been confirmed saved.")
 	}

@@ -4,6 +4,12 @@ Apply SQL files in `migrations/` in timestamp order to a Supabase project
 with asymmetric Auth signing keys (ES256 or RS256). Runtime requests use the user JWT and publishable key, with no service-role key. Personal tables use owner-only RLS; group tables use membership RLS. Explicit grants restrict table access. Saved
 activities must continuously fill their block, which can span 15–480 minutes.
 
+For an installation from the original schema (`profiles.default_day_type` and
+`saved_plans.payload`), apply `20261111170000_upgrade_legacy_accounts.sql` as
+one transaction. It preserves valid data and aborts if a saved plan cannot be
+converted. On legacy projects, apply this upgrade before adding group tables.
+Do not rerun the initial table-creation migration over that schema.
+
 Set the API's `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, and explicit
 comma-separated `WEB_ORIGIN`. Account endpoints return a useful 503 if the first
 two values are missing; guest generation remains available. The browser uses
@@ -46,6 +52,9 @@ go test ./...
 
 
 ## Group sessions
+
+Apply `20261111164338_group_flows.sql` if the group tables are missing. If it
+was already applied through the SQL Editor, skip rerunning it.
 
 The group migration adds `group_sessions` and `group_members` in `public` and
 hashed `group_invites` in the unexposed `autopilot_private` schema. Both public
@@ -96,3 +105,19 @@ It uses three temporary Auth identities and sends no emails. Run Supabase's
 security advisors against the isolated database after schema changes. Hosted
 Auth delivery, deployment CORS/redirects, and cross-browser live project behavior
 still require deployment verification.
+
+## Community feed
+
+Apply `20261111180000_social_feed.sql` after the account and group migrations.
+Skip it if it was already applied through the SQL Editor. Handles, posts, likes,
+comments and follows are visible to signed-in
+accounts; writes are scoped to the authenticated owner. A handle is required to
+post, comment or follow, while liking does not require one. Personal plans,
+preferences and check-ins stay in their owner-only account tables.
+
+Post photos use the private `community-posts` Storage bucket. The database stores
+only each owner's UUID-folder path and image dimensions. The API creates
+short-lived signed URLs when it returns feed data. Authenticated accounts may
+read community photos; upload, update and delete are restricted to the caller's
+own UUID folder. Photos are re-encoded without EXIF data in the browser before
+upload.

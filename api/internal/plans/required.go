@@ -76,13 +76,32 @@ func reserveRequired(start, end int, locked []activity, required []generator.Mus
 		return nil, errRequired
 	}
 	result := append([]activity(nil), locked...)
+	assigned := make([][]generator.MustDo, len(gaps))
 	for i, item := range pending {
-		gap := &gaps[assignment[i]]
-		result = append(result, activity{
-			Title: item.Title, Description: "Complete this required activity.",
-			StartTime: formatMinutes(gap.start), EndTime: formatMinutes(gap.start + item.DurationMinutes),
-		})
-		gap.start += item.DurationMinutes
+		assigned[assignment[i]] = append(assigned[assignment[i]], item)
+	}
+	for i, items := range assigned {
+		if len(items) == 0 {
+			continue
+		}
+		// Spread required tasks evenly through each free gap so they do not
+		// consume its opening minutes by default. The remaining provider plan
+		// fills the open spans before, between, and after these fixed tasks.
+		gap := gaps[i]
+		slots := len(items) + 1
+		padding, extra := gap.capacity/slots, gap.capacity%slots
+		position := gap.start
+		for index, item := range items {
+			position += padding
+			if index < extra {
+				position++
+			}
+			result = append(result, activity{
+				Title: item.Title, Description: "Complete this required activity.",
+				StartTime: formatMinutes(position), EndTime: formatMinutes(position + item.DurationMinutes),
+			})
+			position += item.DurationMinutes
+		}
 	}
 	sort.Slice(result, func(i, j int) bool { return result[i].StartTime < result[j].StartTime })
 	return result, nil
