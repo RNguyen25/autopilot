@@ -181,6 +181,32 @@ test('group controls add, reorder, remove, lock, regenerate and persist required
  await page.reload();await page.getByRole('button',{name:/Saturday together/}).click();await expect(page.getByLabel('Must do 1',{exact:true})).toHaveValue('Book tickets');await expect(page.getByRole('group',{name:'Status for activity 1',exact:true}).getByRole('button',{name:'Done',exact:true})).toHaveAttribute('aria-pressed','true');await expect(page.getByRole('button',{name:'Unlock activity 2',exact:true})).toBeVisible();
 });
 
+test('inserted activities save without overlaps and activity 3 assignments can be cleared',async({page})=>{
+ const api=backend();await api.install(page);await page.goto('/groups');await login(page);await create(page);
+ const original=structuredClone([...api.groups.values()][0]);const first=original.session.items[0];
+ const minutes=(time:string)=>Number(time.slice(0,2))*60+Number(time.slice(3));
+ await page.getByRole('button',{name:'Add activity',exact:true}).click();
+ await page.getByLabel('New activity title',{exact:true}).fill('A quick coffee');
+ await page.getByLabel('New activity details',{exact:true}).fill('Meet at the cafe.');
+ await page.getByLabel('Minutes for new activity',{exact:true}).fill(String(minutes(first.end_time)-minutes(first.start_time)));
+ await page.getByRole('button',{name:'Insert activity',exact:true}).click();
+ await expect(page.getByText('Choose fewer minutes than the activity you are taking time from.',{exact:true})).toBeVisible();
+ await expect(page.locator('.group-block')).toHaveCount(original.session.items.length);
+ await expect(page.getByLabel('New activity title',{exact:true})).toHaveValue('A quick coffee');
+ await page.getByLabel('Minutes for new activity',{exact:true}).fill('5');
+ await page.getByRole('button',{name:'Insert activity',exact:true}).click();
+ await expect(page.getByLabel('Activity 2',{exact:true})).toHaveValue('A quick coffee');
+ const third=page.locator('.group-assignees').nth(2);await third.getByLabel('Alex (you)',{exact:true}).check();
+ const clear=page.getByRole('button',{name:'Clear assignments for activity 3',exact:true});await expect(clear).toHaveClass('button light');await clear.click();
+ await expect(third.getByLabel('Alex (you)',{exact:true})).not.toBeChecked();
+ await page.getByRole('button',{name:'Save shared schedule',exact:true}).click();await expect(page.getByText('Shared schedule saved.',{exact:true})).toBeVisible();
+ const saved=[...api.groups.values()][0];let cursor=saved.session.start;
+ for(const item of saved.session.items){expect(item.start_time).toBe(cursor);expect(minutes(item.end_time)).toBeGreaterThan(minutes(item.start_time));cursor=item.end_time;}
+ expect(cursor).toBe(saved.session.end);expect(saved.session.end).toBe(original.session.end);expect(saved.session.items.slice(2)).toEqual(original.session.items.slice(1));
+ await page.reload();await page.getByRole('button',{name:/Saturday together/}).click();await expect(page.getByLabel('Activity 2',{exact:true})).toHaveValue('A quick coffee');
+ await page.setViewportSize({width:390,height:844});await page.getByRole('button',{name:'Edit activity 1',exact:true}).scrollIntoViewIfNeeded();expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+});
+
 test('group members choose start, end, 60 or 90 minutes and a custom duration, then reopen the saved times',async({page})=>{
  const api=backend();await api.install(page);await page.goto('/groups');await login(page);await create(page);
  await page.getByLabel('Group start time',{exact:true}).fill('06:45');await page.getByRole('button',{name:'Group start time AM',exact:true}).click();await page.getByLabel('Group end time',{exact:true}).fill('08:45');await page.getByRole('button',{name:'Group end time AM',exact:true}).click();await page.getByRole('button',{name:'Apply group times',exact:true}).click();await expect(page.getByLabel('Start for activity 1',{exact:true})).toHaveValue('06:45');

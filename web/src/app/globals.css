@@ -1530,3 +1530,9 @@ div:has(> .brut-modal) { margin-block: auto; }
 body:has(.groups-page) .dev-tools, body:has(.groups-page) nextjs-portal { display: none; }
 
 .groups-page .group-card > .eyebrow { color: var(--paper); }
+
+/* Every activity action uses the same control as Lock. */
+.groups-page .group-activity-actions { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; padding: 8px 0; }
+.groups-page .group-activity-actions .button { justify-self: stretch; width: 100%; min-height: 48px; padding: 10px 12px; }
+@media (min-width: 1000px) { .groups-page .group-activity-actions { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
+@media (max-width: 420px) { .groups-page .group-activity-actions { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
