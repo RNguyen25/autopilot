@@ -63,9 +63,9 @@ func generateFromPool(ctx context.Context, minutes int, excluded []string, catal
 	if len(pool) == 0 {
 		return nil, ErrNoActivities
 	}
-	count := (minutes + 44) / 45
-	if minutes >= 75 && count < 3 {
-		count = 3
+	count := max(3, (minutes+29)/30)
+	if minutes < 15 {
+		count = max(1, minutes/5)
 	}
 	if count > minutes {
 		count = minutes

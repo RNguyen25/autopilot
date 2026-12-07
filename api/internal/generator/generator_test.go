@@ -111,7 +111,7 @@ func TestLocalShuffleCanPlaceCatalogItemsAnywhere(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"Make a cozy drink", "Ease into it", "Wind down", "Step outside"}
+	want := []string{"Make a cozy drink", "Ease into it", "Wind down", "Step outside", "Tidy one little corner", "Read a few pages"}
 	if len(plan) != len(want) {
 		t.Fatalf("plan has %d activities, want %d: %v", len(plan), len(want), plan)
 	}
@@ -283,7 +283,7 @@ func TestInstructionsIncludeCatalog(t *testing.T) {
 }
 
 func TestActivityRange(t *testing.T) {
-	cases := map[int][2]int{1: {1, 1}, 30: {1, 1}, 60: {1, 2}, 90: {2, 3}, 180: {3, 7}, 480: {8, 8}}
+	cases := map[int][2]int{1: {1, 1}, 30: {3, 3}, 60: {3, 3}, 90: {3, 4}, 180: {6, 8}, 480: {8, 8}}
 	for minutes, want := range cases {
 		if low, high := activityRange(minutes); low != want[0] || high != want[1] {
 			t.Errorf("activityRange(%d) = %d, %d; want %v", minutes, low, high, want)
@@ -291,10 +291,30 @@ func TestActivityRange(t *testing.T) {
 	}
 }
 
+func TestLocalHourHasThreeDistinctUsefulActivities(t *testing.T) {
+	plan, err := (Local{}).Generate(context.Background(), 60, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(plan) < 3 {
+		t.Fatalf("one hour needs at least three ideas: %v", plan)
+	}
+	seen := map[string]bool{}
+	for _, item := range plan {
+		if seen[item.Title] || item.DurationMinutes < 5 {
+			t.Fatalf("unusable suggestion: %v", plan)
+		}
+		seen[item.Title] = true
+	}
+	if err := Validate(plan, 60); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestBuildInput(t *testing.T) {
 	got := buildInput(180, []string{"  Read a few pages ", "read a FEW   pages", "Step outside", " "})
 	for _, want := range []string{
-		"Plan exactly 180 minutes with 3 to 7 activities.",
+		"Plan exactly 180 minutes with 6 to 8 activities.",
 		`Vetoed activities (do not suggest these or close variants): "Read a few pages", "Step outside".`,
 		"add up to exactly 180.",
 	} {
@@ -302,7 +322,7 @@ func TestBuildInput(t *testing.T) {
 			t.Errorf("input %q is missing %q", got, want)
 		}
 	}
-	if got := buildInput(30, nil); !strings.Contains(got, "as 1 activity") || strings.Contains(got, "Vetoed") {
+	if got := buildInput(30, nil); !strings.Contains(got, "as 3 activities") || strings.Contains(got, "Vetoed") {
 		t.Errorf("unexpected input %q", got)
 	}
 }

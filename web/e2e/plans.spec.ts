@@ -7,7 +7,7 @@ const WEB_PORT = process.env.E2E_WEB_PORT ?? '3003';
 const API_PORT = process.env.E2E_API_PORT ?? '8080';
 const headers = {'access-control-allow-origin':`http://127.0.0.1:${WEB_PORT}`,'access-control-allow-methods':'GET,POST,OPTIONS','access-control-allow-headers':'content-type','content-type':'application/json'};
 async function health(page:Page) { await page.route('**/health', route => route.fulfill({headers,body:JSON.stringify({status:'ok',source:'demo',ai_available:true})})); }
-async function times(page:Page) { await page.getByText('Until',{exact:true}).waitFor(); await page.locator('input[type=time]').nth(0).fill('14:00'); await page.locator('input[type=time]').nth(1).fill('16:00'); }
+async function times(page:Page) { await page.getByText('Until',{exact:true}).waitFor(); await page.getByLabel('From',{exact:true}).fill('14:00'); await page.getByLabel('Until',{exact:true}).fill('16:00'); }
 async function plan(page:Page) { await page.goto('/plan'); await times(page); await page.getByRole('button',{name:'Make my plan'}).click(); await expect(page.getByRole('heading',{name:'Here’s your plan.'})).toBeVisible(); }
 test('guest curated planning works without API and persists after reload',async({page}) => {
  await page.route('**/health',route => route.abort()); await plan(page); const title=await page.locator('.activity-card h3').first().textContent(); await page.reload(); await expect(page.locator('.activity-card h3').first()).toHaveText(title!);

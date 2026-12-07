@@ -1469,3 +1469,26 @@ div:has(> .brut-modal) { margin-block: auto; }
   .group-toolbar .button { padding: 0 12px; font-size: 11px; }
   .group-assignees label { max-width: 100%; }
 }
+.group-planning-controls { border-block: 2px solid var(--border); margin: 1.5rem 0; padding: 1.5rem 0; }
+.group-planning-controls fieldset { min-width: 0; border: 0; padding: 0; margin: 0 0 1.5rem; }
+.group-planning-controls legend { font-weight: 800; font-size: 1.1rem; }
+.group-planning-controls p, .group-planning-controls small { display: block; margin: .75rem 0; }
+.group-must-do-row { display: grid; grid-template-columns: minmax(0, 2fr) minmax(6rem, 1fr) auto; gap: .75rem; align-items: end; margin-bottom: 1rem; }
+.group-activity-actions { padding: .75rem 0; }
+.group-profile-setup { max-width: 42rem; margin-inline: auto; }
+.group-profile-setup .handle-form { width: 100%; }
+@media (max-width: 600px) { .group-must-do-row { grid-template-columns: minmax(0, 1fr); } .group-activity-actions { align-items: stretch; } }
+.time-control { min-width: 0; padding: 12px; border: 3px solid var(--ink); background: var(--paper); box-shadow: 4px 4px 0 var(--ink); color: var(--ink); }
+.time-control:focus-within { background: var(--field); box-shadow: 4px 4px 0 var(--hot); }
+.time-control > label, .time-fields .time-control > label, .group-card .time-control > label { display: block; margin: 0 0 8px; padding: 0; border: 0; background: transparent; box-shadow: none; translate: none; font-family: var(--font-mono); font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; }
+.time-entry { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.time-control .time-entry input { flex: 1 1 72px; width: 72px; min-width: 0; min-height: 38px; margin: 0; padding: 0; border: 0; border-radius: 0; box-shadow: none; background: transparent; color: var(--ink); font-family: var(--font-sans); font-size: 25px; font-weight: 800; font-variant-numeric: tabular-nums; letter-spacing: -.04em; translate: none; }
+.time-control .time-entry input:focus { outline: none; background: transparent; box-shadow: none; }
+.time-control .time-entry input[aria-invalid="true"] { text-decoration: underline wavy var(--hot); }
+.time-period { display: flex; border: 2px solid var(--ink); }
+.time-period button { min-width: 34px; min-height: 34px; padding: 4px 6px; border: 0; background: transparent; color: var(--ink); font-family: var(--font-mono); font-size: 11px; font-weight: 800; cursor: pointer; }
+.time-period button + button { border-left: 2px solid var(--ink); }
+.time-period button[aria-pressed="true"] { background: var(--ink); color: var(--paper); }
+.time-period button:focus-visible { outline: 3px solid var(--hot); outline-offset: 3px; }
+.time-control .time-entry-hint { display: block; margin-top: 6px; color: var(--ink); font-family: var(--font-mono); font-size: 9px; font-weight: 600; opacity: .65; }
+@media (max-width: 600px) { .time-fields { grid-template-columns: minmax(0,1fr) 14px minmax(0,1fr); gap: 8px; } .time-control { padding: 10px; } .time-control .time-entry input { font-size: 23px; } }

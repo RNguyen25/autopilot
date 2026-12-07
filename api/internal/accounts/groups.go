@@ -63,9 +63,31 @@ func groupFail(w http.ResponseWriter, e error) {
 }
 func (h *handler) groupMembers(r *http.Request, token string, g *Group) error {
 	g.Members = []GroupMember{}
-	return h.rest(r.Context(), token, "GET", "group_members", url.Values{"group_id": {"eq." + g.ID}, "select": {"user_id,display_name"}, "order": {"joined_at.asc,user_id.asc"}}, nil, "", &g.Members)
+	if err := h.rest(r.Context(), token, "GET", "group_members", url.Values{"group_id": {"eq." + g.ID}, "select": {"user_id,display_name"}, "order": {"joined_at.asc,user_id.asc"}}, nil, "", &g.Members); err != nil {
+		return err
+	}
+	ids := make([]string, 0, len(g.Members))
+	for _, member := range g.Members {
+		ids = append(ids, member.UserID)
+	}
+	profiles, err := h.socialProfiles(r.Context(), token, ids)
+	if err != nil {
+		return err
+	}
+	for i, member := range g.Members {
+		if profile, ok := profiles[strings.ToLower(member.UserID)]; ok {
+			g.Members[i].DisplayName = groupDisplayName(profile)
+		}
+	}
+	return nil
 }
-func (h *handler) groups(w http.ResponseWriter, r *http.Request, token, id string) {
+func groupDisplayName(profile socialProfile) string {
+	if name := strings.TrimSpace(profile.DisplayName); name != "" {
+		return name
+	}
+	return profile.Handle
+}
+func (h *handler) groups(w http.ResponseWriter, r *http.Request, token, uid, id string) {
 	if r.Method == "GET" {
 		if id == "" {
 			rows := []GroupSummary{}
@@ -158,13 +180,6 @@ func (h *handler) groups(w http.ResponseWriter, r *http.Request, token, id strin
 	if id != "" {
 		payload["id"] = id
 	}
-	if action == "create" || action == "join" {
-		if !validTitle(input.DisplayName, 1, 80) {
-			fail(w, 400, "Choose a display name between 1 and 80 characters.")
-			return
-		}
-		payload["display_name"] = input.DisplayName
-	}
 	if action == "join" {
 		tokenBytes, e := base64.RawURLEncoding.DecodeString(input.InviteToken)
 		if e != nil || len(tokenBytes) != 32 || len(input.InviteToken) != 43 {
@@ -197,6 +212,20 @@ func (h *handler) groups(w http.ResponseWriter, r *http.Request, token, id strin
 			return
 		}
 		payload["expected_revision"] = input.ExpectedRevision
+	}
+	if action == "create" || action == "join" {
+		// Resolve identity with the verified caller's JWT, never a supplied name.
+		profiles, err := h.socialProfiles(r.Context(), token, []string{uid})
+		if err != nil {
+			socialFail(w, err)
+			return
+		}
+		profile, ok := profiles[strings.ToLower(uid)]
+		if !ok {
+			fail(w, http.StatusPreconditionRequired, "Create your social profile before creating or joining a group. Your invitation will stay here.")
+			return
+		}
+		payload["display_name"] = groupDisplayName(profile)
 	}
 	invite := ""
 	if action == "create" || (action == "invite" && !input.Revoke) {

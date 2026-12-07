@@ -48,3 +48,25 @@ retained in that tab's session storage, so confirmation links opened elsewhere
 should be followed by returning to the invitation tab. These mocked tests do not
 replace `supabase/tests/groups_isolation.sql`, real database concurrency checks,
 or live deployment verification.
+
+Phase 4 group controls reuse social profiles. The group scenarios cover profile
+setup from a retained invitation, handle conflicts, blank display name fallback,
+explicit joining, activity add/remove/reorder, editing and locks, must dos,
+regeneration, assignments, rapid repeated swaps, and saved timing changes.
+The timing cases include 06:45–08:45, 60 and 90 minute presets, and a custom
+77 minute duration. Timing and duration controls are specific to groups.
+
+`e2e/group-planner.spec.ts` also checks the pure scheduling operations: complete
+swap cycles return to the initial suggestion, fixed activities and required
+durations survive generation and resizing, open activities stay continuous,
+and deleted activity assignments are removed. Go account tests verify that
+group identity comes from the verified caller's current social profile rather
+than a supplied name, including missing profiles and unavailable storage.
+
+`e2e/time-controls.spec.ts` covers inline time entry, AM/PM changes, keyboard
+adjustments, phone layout, and navigating from Plan to Groups and back. Free
+one-hour curated plans include at least three distinct activities; fixed must
+dos and locked activities retain their original durations. The Go demo
+generator and AI activity-count prompt use the same three-idea minimum for
+unconstrained blocks of at least fifteen minutes. Very short free gaps can
+contain fewer activities rather than cutting into a reserved task.

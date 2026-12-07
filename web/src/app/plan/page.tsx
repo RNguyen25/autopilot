@@ -4,6 +4,7 @@ import { Suspense, lazy, useCallback, useEffect, useRef, useState, type FormEven
 import { generatePlan, getApiHealth, type Activity, type PlanMode } from "@/lib/plans";
 import { fitRemaining } from "@/lib/adaptive-plan";
 import AccountPanel from "@/components/AccountPanel";
+import TimeInput from "@/components/TimeInput";
 import { MOCK_MODE } from "@/lib/dev-mock/mock-mode";
 import { useAccount, type Account } from "@/hooks/use-account";
 import { usePlanStorage } from "@/hooks/use-plan-storage";
@@ -442,7 +443,7 @@ function Planner({account}: {account: Account}) {
   return <div className="app-shell">
     <header className="site-header">
       <button className="brand" type="button" onClick={() => setTab("plan")}><BrandMark className="brand-icon" /><span>autopilot<span className="brand-dot">.</span></span></button>
-      <nav aria-label="Main navigation"><button type="button" className={tab === "plan" ? "active" : ""} onClick={() => setTab("plan")}>Plan</button><button type="button" className={tab === "history" ? "active" : ""} onClick={() => setTab("history")}>Your days{history.length > 0 && <span className="nav-count">{history.length}</span>}</button><button type="button" className={tab === "feed" ? "active" : ""} onClick={() => setTab("feed")}>Feed</button><Link href="/groups">Groups</Link></nav>
+      <nav aria-label="Main navigation"><button type="button" className={tab === "plan" ? "active" : ""} onClick={() => setTab("plan")}>Plan</button><button type="button" className={tab === "history" ? "active" : ""} onClick={() => setTab("history")}>Your days{history.length > 0 && <span className="nav-count">{history.length}</span>}</button><button type="button" className={tab === "feed" ? "active" : ""} onClick={() => setTab("feed")}>Feed</button><a href="/groups">Groups</a></nav>
       <span className="header-status"><i /> Made for real life</span>
     </header>
 
@@ -482,7 +483,7 @@ function Planner({account}: {account: Account}) {
             <div className="card-top"><span>02 / MAKE IT YOURS</span><span className="card-asterisk">✳</span></div>
             <h2>Your next block<span>.</span></h2><p>Just enough structure to get on with living.</p>
             <label className="field-title">WHEN ARE YOU FREE?</label>
-            <div className="time-fields"><label><span>From</span><input type="time" value={start} onChange={(event) => setStart(event.target.value)} required /></label><span>→</span><label><span>Until</span><input type="time" value={end} onChange={(event) => setEnd(event.target.value)} required /></label></div>
+            <div className="time-fields"><TimeInput label="From" value={start} onChange={setStart}/><span aria-hidden="true">→</span><TimeInput label="Until" value={end} onChange={setEnd}/></div>
             <p className={"duration-note" + (!valid ? " invalid" : "")}>◷ &nbsp;{valid ? formatDuration(minutes) + " of time, all yours" : "Choose 30 minutes to 8 hours on the same day"}</p>
             <div className="must-do-editor">
               <div className="must-do-heading"><span className="field-title">WHAT MUST GET DONE?</span><button type="button" onClick={() => setMustDos((items) => [...items, { title: "", duration_minutes: 15 }])} disabled={mustDos.length >= 4}>+ Add a must-do</button></div>
