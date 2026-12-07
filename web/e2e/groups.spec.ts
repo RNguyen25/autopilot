@@ -82,14 +82,43 @@ async function login(page:Page,email='a@example.com'){
 }
 async function create(page:Page){await page.getByLabel('Group name',{exact:true}).fill('Saturday together');await page.getByRole('button',{name:'Create group',exact:true}).click();await expect(page.getByRole('region',{name:'Shared schedule'})).toBeVisible();}
 
+test('signed-out Groups action opens sign in on the same page and stays in Groups after login',async({page})=>{
+ const api=backend();await api.install(page);await page.goto('/groups');
+ await page.getByRole('button',{name:'Sign in to use Groups',exact:true}).click();
+ await expect(page).toHaveURL(/\/groups$/);await expect(page.getByLabel('Email',{exact:true})).toBeVisible();
+ await expect(page.getByRole('link',{name:'Make a personal plan',exact:true})).toHaveCount(0);
+ await login(page);await expect(page.getByLabel('Group name',{exact:true})).toBeVisible();await expect(page).toHaveURL(/\/groups$/);
+});
+
+test('group setup uses day cards and a single duration picker, with consistent status controls',async({page})=>{
+ const api=backend();await api.install(page);await page.goto('/groups');await login(page);
+ await page.getByLabel('Group name',{exact:true}).fill('A relaxed afternoon');
+ await page.getByRole('button',{name:/Lazy day Chill and relax/}).click();
+ await expect(page.getByRole('button',{name:/Lazy day Chill and relax/})).toHaveAttribute('aria-pressed','true');
+ await expect(page.locator('.group-mode-description')).toContainText('low-pressure');
+ await page.getByRole('button',{name:'90 min',exact:true}).click();await expect(page.getByLabel('Custom length',{exact:true})).toHaveCount(0);
+ await page.getByRole('button',{name:'Custom',exact:true}).click();await page.getByLabel('Custom length',{exact:true}).fill('75');
+ await expect(page.getByLabel('Until',{exact:true})).toHaveValue('03:15');
+ await page.getByRole('button',{name:'90 min',exact:true}).click();await expect(page.getByLabel('Custom length',{exact:true})).toHaveCount(0);
+ await page.screenshot({path:test.info().outputPath('group-creation-desktop.png'),fullPage:true});
+ await page.getByRole('button',{name:'Create group',exact:true}).click();await expect(page.getByRole('region',{name:'Shared schedule'})).toBeVisible();
+ expect([...api.groups.values()][0].session).toMatchObject({mode:'lazy',start:'14:00',end:'15:30'});
+ await expect(page.locator('.group-editor select')).toHaveCount(0);
+ await page.getByRole('group',{name:'Status for activity 1',exact:true}).getByRole('button',{name:'Done',exact:true}).click();
+ await page.getByRole('button',{name:'Save shared schedule',exact:true}).click();await expect(page.getByText('Shared schedule saved.',{exact:true})).toBeVisible();
+ expect([...api.groups.values()][0].session.items[0].status).toBe('done');
+ await page.setViewportSize({width:390,height:844});await page.locator('.group-block').first().scrollIntoViewIfNeeded();await page.screenshot({path:test.info().outputPath('group-editor-mobile.png'),fullPage:false});
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+});
+
 test('two accounts join a copied invitation and edit a shared schedule, assignments and statuses on mobile',async({browser,baseURL})=>{
  const api=backend();const a=await browser.newContext({baseURL,permissions:['clipboard-read','clipboard-write']});const b=await browser.newContext({baseURL,viewport:{width:390,height:844}});a.setDefaultTimeout(5000);b.setDefaultTimeout(5000);
  try{
   const first=await a.newPage();const second=await b.newPage();await api.install(first);await api.install(second);
   await first.goto('/groups');await login(first);await create(first);await first.getByRole('button',{name:'Copy invitation',exact:true}).click();const link=await first.evaluate(()=>navigator.clipboard.readText());expect(link).toContain('/groups#invite=');
   await second.goto(link);await expect(second.getByRole('heading',{name:'You have a group invitation.'})).toBeVisible();expect(api.groups.values().next().value?.members).toHaveLength(1);await login(second,'b@example.com');await second.getByRole('button',{name:'Join group',exact:true}).click();await expect(second.locator('.group-members')).toContainText('Alex');await expect(second.locator('.group-members')).toContainText('Blair (you)');
-  await second.bringToFront();await second.getByLabel('Activity 1',{exact:true}).fill('Walk by the river');await second.getByLabel('Details for activity 1',{exact:true}).fill('Meet by the old bridge.');await second.locator('.group-assignees').first().getByLabel('Alex',{exact:true}).check();await second.locator('.group-assignees').first().getByLabel('Blair (you)',{exact:true}).check();await second.getByLabel('Status for activity 1',{exact:true}).selectOption('done');await second.getByRole('button',{name:'Save shared schedule',exact:true}).click();await expect(second.getByText('Shared schedule saved.',{exact:true})).toBeVisible();
-  await first.bringToFront();await first.getByRole('button',{name:'Refresh schedule',exact:true}).click();await expect(first.getByLabel('Activity 1',{exact:true})).toHaveValue('Walk by the river');await expect(first.getByLabel('Status for activity 1',{exact:true})).toHaveValue('done');await expect(first.locator('.group-assignees').first().getByLabel('Blair',{exact:true})).toBeChecked();
+  await second.bringToFront();await second.getByLabel('Activity 1',{exact:true}).fill('Walk by the river');await second.getByLabel('Details for activity 1',{exact:true}).fill('Meet by the old bridge.');await second.locator('.group-assignees').first().getByLabel('Alex',{exact:true}).check();await second.locator('.group-assignees').first().getByLabel('Blair (you)',{exact:true}).check();await second.getByRole('group',{name:'Status for activity 1',exact:true}).getByRole('button',{name:'Done',exact:true}).click();await second.getByRole('button',{name:'Save shared schedule',exact:true}).click();await expect(second.getByText('Shared schedule saved.',{exact:true})).toBeVisible();
+  await first.bringToFront();await first.getByRole('button',{name:'Refresh schedule',exact:true}).click();await expect(first.getByLabel('Activity 1',{exact:true})).toHaveValue('Walk by the river');await expect(first.getByRole('group',{name:'Status for activity 1',exact:true}).getByRole('button',{name:'Done',exact:true})).toHaveAttribute('aria-pressed','true');await expect(first.locator('.group-assignees').first().getByLabel('Blair',{exact:true})).toBeChecked();
   await second.bringToFront();await second.locator('.group-assignees').first().getByRole('button',{name:'Clear assignments for activity 1',exact:true}).click();await second.getByRole('button',{name:'Save shared schedule',exact:true}).click();await expect(second.locator('.group-assignees').first().getByLabel('Alex',{exact:true})).not.toBeChecked();
   await second.screenshot({path:test.info().outputPath('mobile-shared-schedule.png'),fullPage:false});expect(await second.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
   await first.bringToFront();await first.getByRole('button',{name:'Create new invitation',exact:true}).click();await expect(first.getByRole('button',{name:'Copy invitation',exact:true})).toBeVisible();await expect(first.getByRole('button',{name:'Copied!',exact:true})).toHaveCount(0);
@@ -140,16 +169,16 @@ test('group controls add, reorder, remove, lock, regenerate and persist required
  await expect(page.getByLabel('Activity 2',{exact:true})).toHaveValue('Bring snacks');
  await page.getByRole('button',{name:'Move activity 2 up',exact:true}).click();await expect(page.getByLabel('Activity 1',{exact:true})).toHaveValue('Bring snacks');
  await page.getByRole('button',{name:'Remove activity 1',exact:true}).click();await expect(page.locator('.group-block')).toHaveCount(4);
- await page.getByLabel('Status for activity 1',{exact:true}).selectOption('done');await page.getByRole('button',{name:'Lock activity 2',exact:true}).click();
+ await page.getByRole('group',{name:'Status for activity 1',exact:true}).getByRole('button',{name:'Done',exact:true}).click();await page.getByRole('button',{name:'Lock activity 2',exact:true}).click();
  const blocks=page.locator('.group-block');const first=await page.getByLabel('Activity 1',{exact:true}).inputValue();const locked=await page.getByLabel('Activity 2',{exact:true}).inputValue();
  await blocks.nth(0).getByLabel('Alex (you)',{exact:true}).check();await blocks.nth(1).getByLabel('Alex (you)',{exact:true}).check();
  await page.getByRole('button',{name:'Add must do',exact:true}).click();await page.getByLabel('Must do 1',{exact:true}).fill('Book tickets');await page.getByLabel('Minutes for must do 1',{exact:true}).fill('15');await page.getByRole('button',{name:'Apply must dos',exact:true}).click();
- await expect(page.getByLabel('Activity 1',{exact:true})).toHaveValue(first);await expect(page.getByLabel('Activity 2',{exact:true})).toHaveValue(locked);await expect(page.getByLabel('Status for activity 1',{exact:true})).toHaveValue('done');await expect(page.getByRole('button',{name:'Unlock activity 2',exact:true})).toBeVisible();
+ await expect(page.getByLabel('Activity 1',{exact:true})).toHaveValue(first);await expect(page.getByLabel('Activity 2',{exact:true})).toHaveValue(locked);await expect(page.getByRole('group',{name:'Status for activity 1',exact:true}).getByRole('button',{name:'Done',exact:true})).toHaveAttribute('aria-pressed','true');await expect(page.getByRole('button',{name:'Unlock activity 2',exact:true})).toBeVisible();
  await expect(page.locator('input[value="Book tickets"]')).toHaveCount(2);
  await page.getByRole('button',{name:'Regenerate open activities',exact:true}).click();await expect(page.getByLabel('Activity 1',{exact:true})).toHaveValue(first);await expect(page.getByLabel('Activity 2',{exact:true})).toHaveValue(locked);
  await page.getByRole('button',{name:'Save shared schedule',exact:true}).click();await expect(page.getByText('Shared schedule saved.',{exact:true})).toBeVisible();
  const saved=structuredClone([...api.groups.values()][0]);expect(saved.session.mustDos).toEqual([{title:'Book tickets',duration_minutes:15}]);expect(saved.assignments[saved.session.items[0].id]).toEqual([userA]);expect(saved.assignments[saved.session.items[1].id]).toEqual([userA]);
- await page.reload();await page.getByRole('button',{name:/Saturday together/}).click();await expect(page.getByLabel('Must do 1',{exact:true})).toHaveValue('Book tickets');await expect(page.getByLabel('Status for activity 1',{exact:true})).toHaveValue('done');await expect(page.getByRole('button',{name:'Unlock activity 2',exact:true})).toBeVisible();
+ await page.reload();await page.getByRole('button',{name:/Saturday together/}).click();await expect(page.getByLabel('Must do 1',{exact:true})).toHaveValue('Book tickets');await expect(page.getByRole('group',{name:'Status for activity 1',exact:true}).getByRole('button',{name:'Done',exact:true})).toHaveAttribute('aria-pressed','true');await expect(page.getByRole('button',{name:'Unlock activity 2',exact:true})).toBeVisible();
 });
 
 test('group members choose start, end, 60 or 90 minutes and a custom duration, then reopen the saved times',async({page})=>{
@@ -157,10 +186,10 @@ test('group members choose start, end, 60 or 90 minutes and a custom duration, t
  await page.getByLabel('Group start time',{exact:true}).fill('06:45');await page.getByRole('button',{name:'Group start time AM',exact:true}).click();await page.getByLabel('Group end time',{exact:true}).fill('08:45');await page.getByRole('button',{name:'Group end time AM',exact:true}).click();await page.getByRole('button',{name:'Apply group times',exact:true}).click();await expect(page.getByLabel('Start for activity 1',{exact:true})).toHaveValue('06:45');
  await page.getByRole('button',{name:'60 min',exact:true}).click();await page.getByRole('button',{name:'Apply group times',exact:true}).click();await expect(page.getByLabel('Group end time',{exact:true})).toHaveValue('07:45');
  await page.getByRole('button',{name:'90 min',exact:true}).click();await page.getByRole('button',{name:'Apply group times',exact:true}).click();await expect(page.getByLabel('Group end time',{exact:true})).toHaveValue('08:15');
- await page.getByLabel('Group duration in minutes',{exact:true}).fill('77');await page.getByRole('button',{name:'Apply group times',exact:true}).click();await expect(page.getByLabel('Group end time',{exact:true})).toHaveValue('08:02');
+ await page.getByRole('button',{name:'Custom',exact:true}).click();await page.getByLabel('Custom length',{exact:true}).fill('77');await page.getByRole('button',{name:'Apply group times',exact:true}).click();await expect(page.getByLabel('Group end time',{exact:true})).toHaveValue('08:02');
  await page.getByRole('button',{name:'Save shared schedule',exact:true}).click();await expect(page.getByText('Shared schedule saved.',{exact:true})).toBeVisible();
  expect([...api.groups.values()][0].session).toMatchObject({start:'06:45',end:'08:02'});
- await page.reload();await page.getByRole('button',{name:/Saturday together/}).click();await expect(page.getByLabel('Group duration in minutes',{exact:true})).toHaveValue('77');await expect(page.getByLabel('Group start time',{exact:true})).toHaveValue('06:45');
+ await page.reload();await page.getByRole('button',{name:/Saturday together/}).click();await expect(page.getByLabel('Custom length',{exact:true})).toHaveValue('77');await expect(page.getByLabel('Group start time',{exact:true})).toHaveValue('06:45');
 });
 
 test('rapid group swaps cycle back and Edit and Lock remain usable without changing the rest of the plan',async({page})=>{
