@@ -79,8 +79,27 @@ const requireHandle = (store: Store, uid: string, action: string) => store.profi
 function meFor(store: Store, uid: string): Me {
   const profile = store.me[uid] ??= { user_id: uid, display_name: '', preferences: clone(DEFAULT_PREFERENCES), personalization_enabled: true, learning_reset_at: null, revision: 1, updated_at: iso(Date.now()) };
   const reset = profile.learning_reset_at ? Date.parse(profile.learning_reset_at) : 0;
-  const checkIns = Object.values(store.plans[uid] ?? {}).filter((plan) => plan.session.feedback && (plan.session.feedback.submittedAt ?? 0) > reset);
-  return { profile: clone(profile), personalization: { favorite_titles: [], avoided_titles: [], preferred_day_type: null, feedback_count: profile.personalization_enabled ? checkIns.length : 0 } };
+  const checkIns = Object.values(store.plans[uid] ?? {}).filter((plan) => plan.session.feedback && (plan.session.feedback.submittedAt ?? 0) > reset)
+    .sort((a, b) => (b.session.feedback?.submittedAt ?? 0) - (a.session.feedback?.submittedAt ?? 0));
+  const feedback_notes: string[] = [];
+  const seenNotes = new Set<string>();
+  if (profile.personalization_enabled) {
+    for (const plan of checkIns) {
+      const note = compactFeedbackNote(plan.session.feedback?.changes ?? '');
+      const key = note.toLowerCase();
+      if (!note || seenNotes.has(key)) continue;
+      seenNotes.add(key);
+      feedback_notes.push(note);
+      if (feedback_notes.length === 6) break;
+    }
+  }
+  return { profile: clone(profile), personalization: { favorite_titles: [], avoided_titles: [], feedback_notes, preferred_day_type: null, feedback_count: profile.personalization_enabled ? checkIns.length : 0 } };
+}
+
+function compactFeedbackNote(value: string) {
+  const note = value.replace(/[\u0000-\u001f\u007f-\u009f]/g, ' ').replace(/\s+/g, ' ').trim();
+  const characters = Array.from(note);
+  return characters.length > 240 ? `${characters.slice(0, 237).join('')}...` : note;
 }
 
 function commentView(store: Store, c: CommentRecord, uid: string): Comment {

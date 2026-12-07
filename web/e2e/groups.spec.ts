@@ -25,7 +25,7 @@ function backend(){
   await page.route(`${API}/me**`,route=>{
    if(route.request().method()==='OPTIONS')return route.fulfill({status:204,headers});
    const token=route.request().headers().authorization?.split(' ')[1];const uid=token?JSON.parse(Buffer.from(token.split('.')[1],'base64url').toString()).sub:userA;
-   return route.fulfill({headers,body:JSON.stringify({profile:{user_id:uid,display_name:'',preferences:{day_type:'social',energy:'low',budget:'free',place:'anywhere',must_dos:[]},personalization_enabled:true,revision:1,updated_at:new Date().toISOString(),learning_reset_at:null},personalization:{favorite_titles:[],avoided_titles:[],preferred_day_type:null,feedback_count:0}})});
+   return route.fulfill({headers,body:JSON.stringify({profile:{user_id:uid,display_name:'',preferences:{day_type:'social',energy:'low',budget:'free',place:'anywhere',must_dos:[]},personalization_enabled:true,revision:1,updated_at:new Date().toISOString(),learning_reset_at:null},personalization:{favorite_titles:[],avoided_titles:[],feedback_notes:[],preferred_day_type:null,feedback_count:0}})});
   });
   await page.route(`${API}/saved-plans**`,route=>{
    if(route.request().method()==='OPTIONS')return route.fulfill({status:204,headers});

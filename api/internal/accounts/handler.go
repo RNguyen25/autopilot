@@ -14,6 +14,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 )
 
 type Options struct {
@@ -373,7 +374,7 @@ type feedbackRow struct {
 }
 
 func (h *handler) personalization(ctx context.Context, token string, p Profile) (Personalization, error) {
-	hints := Personalization{FavoriteTitles: []string{}, AvoidedTitles: []string{}}
+	hints := Personalization{FavoriteTitles: []string{}, AvoidedTitles: []string{}, FeedbackNotes: []string{}}
 	if !p.PersonalizationEnabled {
 		return hints, nil
 	}
@@ -394,12 +395,20 @@ func (h *handler) personalization(ctx context.Context, token string, p Profile) 
 		}
 	}
 	seenTitles := map[string]bool{}
+	seenNotes := map[string]bool{}
 	modes := map[string]int{}
 	for _, row := range rows {
 		if p.LearningResetAt != nil && !row.SubmittedAt.After(*p.LearningResetAt) {
 			continue
 		}
 		f := row.Feedback
+		if note := compactFeedbackNote(f.Changes); note != "" {
+			key := strings.ToLower(note)
+			if !seenNotes[key] && len(hints.FeedbackNotes) < 6 {
+				seenNotes[key] = true
+				hints.FeedbackNotes = append(hints.FeedbackNotes, note)
+			}
+		}
 		if f.Reuse == nil {
 			continue
 		}
@@ -442,6 +451,24 @@ func (h *handler) personalization(ctx context.Context, token string, p Profile) 
 	}
 	return hints, nil
 }
+
+func compactFeedbackNote(value string) string {
+	var clean strings.Builder
+	for _, r := range value {
+		if unicode.IsControl(r) {
+			clean.WriteByte(' ')
+		} else {
+			clean.WriteRune(r)
+		}
+	}
+	note := strings.Join(strings.Fields(clean.String()), " ")
+	runes := []rune(note)
+	if len(runes) > 240 {
+		note = string(runes[:237]) + "..."
+	}
+	return note
+}
+
 func (h *handler) getPlan(ctx context.Context, token, uid, id string) (*SavedPlan, error) {
 	var rows []SavedPlan
 	e := h.rest(ctx, token, "GET", "saved_plans", url.Values{"user_id": {"eq." + uid}, "id": {"eq." + id}, "select": {planColumns}}, nil, "", &rows)

@@ -11,10 +11,12 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"io"
 	"math/big"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -373,7 +375,7 @@ func TestPersonalizationResetExcludesOldFeedbackAndKeepsPlans(t *testing.T) {
 			if r.URL.Query().Get("submitted_at") != "gt."+cutoff.Format(time.RFC3339Nano) {
 				t.Error("missing server cutoff")
 			}
-			return response([]feedbackRow{{DayType: "active", Feedback: Feedback{Fit: 5, Reuse: &yes}, DoneTitles: []string{"Old walk"}, SubmittedAt: cutoff.Add(-time.Second)}, {DayType: "focus", Feedback: Feedback{Fit: 5, Reuse: &yes}, DoneTitles: []string{"Read", "read"}, SubmittedAt: cutoff.Add(time.Second)}, {DayType: "lazy", Feedback: Feedback{Fit: 2, Reuse: &no}, DoneTitles: []string{"Scroll"}, SubmittedAt: cutoff.Add(time.Second)}}, 200)
+			return response([]feedbackRow{{DayType: "active", Feedback: Feedback{Fit: 5, Reuse: &yes, Changes: "Old feedback"}, DoneTitles: []string{"Old walk"}, SubmittedAt: cutoff.Add(-time.Second)}, {DayType: "focus", Feedback: Feedback{Fit: 5, Reuse: &yes, Changes: "Take shorter breaks"}, DoneTitles: []string{"Read", "read"}, SubmittedAt: cutoff.Add(time.Second)}, {DayType: "lazy", Feedback: Feedback{Fit: 2, Reuse: &no, Changes: "Keep outside walks"}, DoneTitles: []string{"Scroll"}, SubmittedAt: cutoff.Add(time.Second)}}, 200)
 		default:
 			t.Fatal("reset touched plans", r.URL.Path)
 			return nil
@@ -382,7 +384,59 @@ func TestPersonalizationResetExcludesOldFeedbackAndKeepsPlans(t *testing.T) {
 	w := request(h, tok, "DELETE", "/me/personalization", nil)
 	var me Me
 	_ = json.Unmarshal(w.Body.Bytes(), &me)
-	if w.Code != 200 || me.Profile.Revision != 2 || me.Personalization.FeedbackCount != 2 || len(me.Personalization.FavoriteTitles) != 1 || me.Personalization.FavoriteTitles[0] != "Read" || len(me.Personalization.AvoidedTitles) != 1 || me.Personalization.PreferredDayType == nil || *me.Personalization.PreferredDayType != "focus" {
+	if w.Code != 200 || me.Profile.Revision != 2 || me.Personalization.FeedbackCount != 2 || len(me.Personalization.FavoriteTitles) != 1 || me.Personalization.FavoriteTitles[0] != "Read" || len(me.Personalization.AvoidedTitles) != 1 || me.Personalization.PreferredDayType == nil || *me.Personalization.PreferredDayType != "focus" || !reflect.DeepEqual(me.Personalization.FeedbackNotes, []string{"Take shorter breaks", "Keep outside walks"}) {
+		t.Fatalf("%d %s", w.Code, w.Body)
+	}
+}
+
+func TestPersonalizationCompactsRecentWrittenFeedback(t *testing.T) {
+	yes := true
+	profile := sampleProfile()
+	rows := []feedbackRow{
+		{Feedback: Feedback{Fit: 5, Reuse: &yes, Changes: "  I prefer calm starts.\nPlease avoid crowds. "}, SubmittedAt: time.Now()},
+		{Feedback: Feedback{Fit: 4, Reuse: &yes, Changes: "I prefer calm starts. Please avoid crowds."}, SubmittedAt: time.Now().Add(-time.Second)},
+		{Feedback: Feedback{Fit: 4, Reuse: &yes, Changes: strings.Repeat("x", 250) + "\u001bunsafe"}, SubmittedAt: time.Now().Add(-2 * time.Second)},
+	}
+	for i := 0; i < 6; i++ {
+		rows = append(rows, feedbackRow{Feedback: Feedback{Fit: 4, Reuse: &yes, Changes: fmt.Sprintf("Note %d", i)}, SubmittedAt: time.Now().Add(time.Duration(-3-i) * time.Second)})
+	}
+	h, token := newMock(t, func(r *http.Request) *http.Response {
+		switch r.URL.Path {
+		case "/rest/v1/profiles":
+			return response([]Profile{profile}, 200)
+		case "/rest/v1/plan_feedback":
+			return response(rows, 200)
+		default:
+			t.Fatal("unexpected storage request", r.URL)
+			return nil
+		}
+	})
+	w := request(h, token, "GET", "/me", nil)
+	var me Me
+	_ = json.Unmarshal(w.Body.Bytes(), &me)
+	notes := me.Personalization.FeedbackNotes
+	if w.Code != 200 || len(notes) != 6 || notes[0] != "I prefer calm starts. Please avoid crowds." || len([]rune(notes[1])) != 240 || !strings.HasSuffix(notes[1], "...") || notes[2] != "Note 0" || notes[5] != "Note 3" {
+		t.Fatalf("%d notes=%q body=%s", w.Code, notes, w.Body)
+	}
+	if strings.ContainsRune(notes[1], '\u001b') {
+		t.Fatalf("control character retained in note: %q", notes[1])
+	}
+}
+
+func TestPersonalizationDisabledReturnsNoWrittenFeedback(t *testing.T) {
+	profile := sampleProfile()
+	profile.PersonalizationEnabled = false
+	h, token := newMock(t, func(r *http.Request) *http.Response {
+		if r.URL.Path == "/rest/v1/profiles" {
+			return response([]Profile{profile}, 200)
+		}
+		t.Fatal("disabled personalization read feedback", r.URL)
+		return nil
+	})
+	w := request(h, token, "GET", "/me", nil)
+	var me Me
+	_ = json.Unmarshal(w.Body.Bytes(), &me)
+	if w.Code != 200 || me.Personalization.FeedbackNotes == nil || len(me.Personalization.FeedbackNotes) != 0 {
 		t.Fatalf("%d %s", w.Code, w.Body)
 	}
 }
