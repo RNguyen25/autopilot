@@ -13,6 +13,6 @@ export type Session = {
   activeItemId?: string; timerStartedAt?: number; timerElapsedMs?: number; reminders?: boolean;
 };
 export type SavedPlan = { id: string; schema_version: 1; session: Session; revision: number; created_at: string; updated_at: string };
-export type Personalization = { favorite_titles: string[]; avoided_titles: string[]; preferred_day_type: DayMode | null; feedback_count: number };
+export type Personalization = { favorite_titles: string[]; avoided_titles: string[]; feedback_notes: string[]; preferred_day_type: DayMode | null; feedback_count: number };
 export type Me = { profile: { user_id: string; display_name: string; preferences: Preferences; personalization_enabled: boolean; learning_reset_at: string | null; revision: number; updated_at: string }; personalization: Personalization };
-export const EMPTY_SIGNALS: Personalization = { favorite_titles: [], avoided_titles: [], preferred_day_type: null, feedback_count: 0 };
+export const EMPTY_SIGNALS: Personalization = { favorite_titles: [], avoided_titles: [], feedback_notes: [], preferred_day_type: null, feedback_count: 0 };

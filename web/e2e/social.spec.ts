@@ -61,7 +61,7 @@ async function mockSocial(page: Page) {
   });
   await page.route('**/me', (route) => {
     if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers });
-    return json(route, { profile: { user_id: userA, display_name: '', preferences: { day_type: 'lazy', energy: 'low', budget: 'free', place: 'anywhere', must_dos: [] }, personalization_enabled: true, learning_reset_at: null, revision: 1, updated_at: new Date().toISOString() }, personalization: { favorite_titles: [], avoided_titles: [], preferred_day_type: null, feedback_count: 0 } });
+    return json(route, { profile: { user_id: userA, display_name: '', preferences: { day_type: 'lazy', energy: 'low', budget: 'free', place: 'anywhere', must_dos: [] }, personalization_enabled: true, learning_reset_at: null, revision: 1, updated_at: new Date().toISOString() }, personalization: { favorite_titles: [], avoided_titles: [], feedback_notes: [], preferred_day_type: null, feedback_count: 0 } });
   });
   await page.route('**/saved-plans**', (route) => {
     const request = route.request();

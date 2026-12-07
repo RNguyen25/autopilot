@@ -76,6 +76,7 @@ type Profile struct {
 type Personalization struct {
 	FavoriteTitles   []string `json:"favorite_titles"`
 	AvoidedTitles    []string `json:"avoided_titles"`
+	FeedbackNotes    []string `json:"feedback_notes"`
 	PreferredDayType *string  `json:"preferred_day_type"`
 	FeedbackCount    int      `json:"feedback_count"`
 }

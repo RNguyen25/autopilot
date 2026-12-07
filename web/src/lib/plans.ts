@@ -51,7 +51,7 @@ type GeneratePlanOptions = {
   mode: PlanMode;
   dayType?: DayMode;
   preferences?: Omit<Preferences, "day_type">;
-  personalization?: { favorite_titles: string[]; avoided_titles: string[] };
+  personalization?: { favorite_titles: string[]; avoided_titles: string[]; notes?: string[] };
 };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
