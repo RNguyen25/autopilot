@@ -159,11 +159,23 @@ export type LocalPlanOptions = {
   budget?: Budget;
   energy?: Energy;
   place?: Place;
+  minimumMinutes?: 15 | 30;
 };
+
+/** A bounded set for instant, repeatable swaps. The current suggestion is the
+ * first option, so a complete cycle returns to it without resetting the plan. */
+export function activityAlternatives(options: Pick<LocalPlanOptions, 'mode' | 'budget' | 'energy' | 'place' | 'excludedTitles'>, current: Activity, otherTitles: string[]): Activity[] {
+  const excluded = new Set([...(options.excludedTitles ?? []), ...otherTitles].map(key));
+  const ideas = CATALOG[options.mode].filter(idea => !excluded.has(key(idea.title)) && key(idea.title) !== key(current.title)
+    && (options.budget !== 'free' || !idea.cost) && (options.energy !== 'low' || !idea.energy)
+    && (!idea.place || !options.place || options.place === 'anywhere' || idea.place === options.place));
+  return [current, ...ideas.map(({ title, description }) => ({ title, description, start_time: current.start_time, end_time: current.end_time }))];
+}
 
 export function generateLocalPlan(options: LocalPlanOptions): Activity[] {
   const start = timeToMinutes(options.startTime), end = timeToMinutes(options.endTime);
-  if (!Number.isFinite(start) || !Number.isFinite(end) || end-start < 30 || end-start > 480) throw new Error("Choose a same-day block between 30 minutes and 8 hours.");
+  const minimum = options.minimumMinutes ?? 30;
+  if (!Number.isFinite(start) || !Number.isFinite(end) || end-start < minimum || end-start > 480) throw new Error(`Choose a same-day block between ${minimum} minutes and 8 hours.`);
   const locked = (options.lockedActivities ?? []).map(({title,description,start_time,end_time}) => ({title,description,start_time,end_time})).sort((a,b) => timeToMinutes(a.start_time)-timeToMinutes(b.start_time));
   const gaps: {start:number;end:number;must:MustDo[]}[] = [];
   let cursor = start;

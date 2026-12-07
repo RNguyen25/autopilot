@@ -145,7 +145,7 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if r.URL.Path == "/groups" || strings.HasPrefix(r.URL.Path, "/groups/") {
-		h.groups(w, r, token, id)
+		h.groups(w, r, token, uid, id)
 		return
 	}
 	if isSocial {

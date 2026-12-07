@@ -7,7 +7,7 @@ import type { Social } from "@/hooks/use-social";
 import { validHandle } from "@/lib/social-api";
 
 /** First-time setup: the public @handle other accounts see next to your posts. */
-export function HandleForm({ social, onSaved, title = "Pick your handle" }: { social: Social; onSaved?: () => void; title?: string }) {
+export function HandleForm({ social, onSaved, title = "Pick your handle" }: { social: Pick<Social, 'profile' | 'saveHandle'>; onSaved?: () => void; title?: string }) {
   const [handle, setHandle] = useState(social.profile?.handle ?? "");
   const [name, setName] = useState(social.profile?.display_name ?? "");
   const [error, setError] = useState("");
