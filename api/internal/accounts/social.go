@@ -22,7 +22,8 @@ import (
 const (
 	socialPhotoBucket = "community-posts"
 	socialPageSize    = 1000
-	socialUploadLimit = 5 << 20
+	// 4 MB keeps a photo plus its post fields under Vercel's 4.5 MB request body cap.
+	socialUploadLimit = 4 << 20
 )
 
 var socialHandlePattern = regexp.MustCompile(`^[a-z0-9_][a-z0-9_.]{1,22}[a-z0-9_]$`)
@@ -824,7 +825,7 @@ func (h *handler) socialCreatePost(w http.ResponseWriter, r *http.Request, token
 			if file != nil {
 				_ = file.Close()
 			}
-			fail(w, 400, "Choose a photo under 5 MB.")
+			fail(w, 400, "Choose a photo under 4 MB.")
 			return
 		}
 		defer file.Close()
@@ -888,7 +889,7 @@ func (h *handler) socialCreatePost(w http.ResponseWriter, r *http.Request, token
 func (h *handler) socialUploadPhoto(ctx context.Context, token, uid string, file multipart.File) (*socialPhotoRecord, error) {
 	data, err := io.ReadAll(io.LimitReader(file, socialUploadLimit+1))
 	if err != nil || len(data) == 0 || len(data) > socialUploadLimit {
-		return nil, socialProblem{400, "Choose a photo under 5 MB."}
+		return nil, socialProblem{400, "Choose a photo under 4 MB."}
 	}
 	width, height, ok := jpegDimensions(data)
 	if !ok {

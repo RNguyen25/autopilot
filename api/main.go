@@ -4,6 +4,7 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"slices"
 	"strings"
 	"time"
 
@@ -36,7 +37,19 @@ func main() {
 	case "0", "false", "no":
 		options.ClientKeys = plans.ClientKeysOff
 	}
-	if apiKey := os.Getenv("OPENAI_API_KEY"); strings.TrimSpace(apiKey) != "" {
+	// Server AI: Claude when ANTHROPIC_API_KEY is set (CLAUDE_MODEL and
+	// CLAUDE_EFFORT default to claude-haiku-5-5 on high), else OpenAI.
+	if apiKey := strings.TrimSpace(os.Getenv("ANTHROPIC_API_KEY")); apiKey != "" {
+		claude := generator.Claude{
+			APIKey: apiKey,
+			Model:  strings.TrimSpace(os.Getenv("CLAUDE_MODEL")),
+			Effort: strings.ToLower(strings.TrimSpace(os.Getenv("CLAUDE_EFFORT"))),
+		}
+		if claude.Effort != "" && !slices.Contains(generator.ClaudeEfforts, claude.Effort) {
+			log.Fatalf("CLAUDE_EFFORT must be one of %s", strings.Join(generator.ClaudeEfforts, ", "))
+		}
+		options.AI = claude
+	} else if apiKey := os.Getenv("OPENAI_API_KEY"); strings.TrimSpace(apiKey) != "" {
 		options.AI = generator.OpenAI{APIKey: apiKey, Model: os.Getenv("OPENAI_MODEL")}
 	}
 

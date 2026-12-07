@@ -2,6 +2,9 @@ export type PreparedPhoto = { blob: Blob; width: number; height: number; url: st
 
 const MAX_SIDE = 1440;
 const MAX_INPUT = 25 * 1024 * 1024;
+/** Matches the API's limit, which keeps uploads under Vercel's 4.5 MB request cap. */
+const MAX_UPLOAD = 4 * 1024 * 1024;
+const QUALITIES = [0.86, 0.75, 0.6, 0.45];
 
 /**
  * Shrinks a chosen photo to at most 1440px on its long side and re-encodes it as
@@ -24,8 +27,14 @@ export async function preparePhoto(file: File): Promise<PreparedPhoto> {
   if (!context) { bitmap.close(); throw new Error('This browser could not prepare that photo.'); }
   context.drawImage(bitmap, 0, 0, width, height);
   bitmap.close();
-  const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.86));
-  if (!blob) throw new Error('This browser could not prepare that photo.');
+  // Step the JPEG quality down until the upload fits the 4 MB cap.
+  let blob: Blob | null = null;
+  for (const quality of QUALITIES) {
+    blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/jpeg', quality));
+    if (!blob) throw new Error('This browser could not prepare that photo.');
+    if (blob.size <= MAX_UPLOAD) break;
+  }
+  if (!blob || blob.size > MAX_UPLOAD) throw new Error('That photo is still over 4 MB after resizing. Choose a different one.');
   return { blob, width, height, url: URL.createObjectURL(blob) };
 }
 
