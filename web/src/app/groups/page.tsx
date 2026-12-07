@@ -8,8 +8,9 @@ import { BrandMark } from '@/components/site-chrome';
 import { useAccount } from '@/hooks/use-account';
 import { AccountError } from '@/lib/account-api';
 import { createGroup, groupAction, joinGroup, listGroups, loadGroup, saveGroup, sharedCopy, GROUP_INVITE_KEY, GROUP_SHARE_KEY, groupSummary, type Group, type GroupSummary, type GroupResult } from '@/lib/group-api';
-import { formatTime, generateLocalPlan, MODES, timeToMinutes, type DayMode } from '@/lib/local-planner';
-import type { Item, Session } from '@/lib/product-types';
+import { generatePlan } from '@/lib/plans';
+import { formatTime, generateLocalPlan, minutesToTime, MODES, normalizeActivityTitle, parsePriorities, timeToMinutes, type DayMode } from '@/lib/local-planner';
+import type { Item, MustDo, Session } from '@/lib/product-types';
 
 const message = (error:unknown) => error instanceof Error ? error.message : 'Request failed. Your unsaved changes are retained.';
 const inviteLink = (token:string) => new URL('/groups#invite='+encodeURIComponent(token),window.location.origin).href;
@@ -117,21 +118,172 @@ function editorReducer(state:EditorState,action:EditorAction):EditorState{
   if(action.type==='receive'&&action.group.revision<state.base.revision)return state;
   return {base:action.group,draft:action.group,dirty:false};
 }
+const titleKey=normalizeActivityTitle;
+const itemDuration=(item:Pick<Item,'start_time'|'end_time'>)=>timeToMinutes(item.end_time)-timeToMinutes(item.start_time);
+const activityKey=(item:Pick<Item,'title'|'description'|'start_time'|'end_time'>)=>JSON.stringify([item.title,item.description,item.start_time,item.end_time]);
+const sessionMustDos=(session:Session):MustDo[]=>session.mustDos??parsePriorities(session.priorities).map(title=>({title,duration_minutes:15}));
+function validMustDoTitle(title:string){const value=title.trim();return Array.from(value).length>=1&&Array.from(value).length<=120&&!/\p{Cc}/u.test(value)&&titleKey(value)!=='';}
 function GroupEditor({group,uid,busy,onSave}:{group:Group;uid:string;busy:boolean;onSave:(draft:Group,revision:number,overwrite:boolean)=>Promise<Group|null>}){
   const [state,dispatch]=useReducer(editorReducer,{base:group,draft:group,dirty:false});
   const {base,draft,dirty}=state;
   const [validation,setValidation]=useState('');
+  const [regenerating,setRegenerating]=useState(false);
   useEffect(()=>{dispatch({type:'receive',group});},[group]);
   useEffect(()=>{if(!dirty)return;const before=(event:BeforeUnloadEvent)=>event.preventDefault();window.addEventListener('beforeunload',before);return()=>window.removeEventListener('beforeunload',before);},[dirty]);
   const conflict=group.revision>base.revision;
   function edit(change:(value:Group)=>Group){dispatch({type:'edit',edit:change});setValidation('');}
-  function itemEdit(id:string,change:Partial<Item>){edit(value=>({...value,session:{...value.session,items:value.session.items.map(item=>item.id===id?{...item,...change}:item)}}));}
+  function itemEdit(id:string,change:Partial<Item>){edit(value=>{
+    const original=value.session.items.find(item=>item.id===id);
+    const nextTitle=change.title;
+    const session={...value.session,items:value.session.items.map(item=>item.id===id?{...item,...change}:item)};
+    if(typeof nextTitle==='string'&&original){
+      const mustDos=sessionMustDos(value.session).map(item=>titleKey(item.title)===titleKey(original.title)?{...item,title:nextTitle}:item);
+      session.mustDos=mustDos;session.priorities=mustDos.map(item=>item.title).join('\n');
+    }
+    return {...value,session};
+  });}
+  const items=draft.session.items;
+  const mustDos=sessionMustDos(draft.session);
+  const mustDoKeys=new Set<string>();
+  const mustDosValid=mustDos.length<=4&&mustDos.every(item=>{
+    const key=titleKey(item.title);
+    const valid=validMustDoTitle(item.title)&&!mustDoKeys.has(key)&&Number.isInteger(item.duration_minutes)&&item.duration_minutes>=1&&item.duration_minutes<=480;
+    mustDoKeys.add(key);
+    return valid;
+  });
+  const blockMinutes=timeToMinutes(draft.session.end)-timeToMinutes(draft.session.start);
+  const mustDosFit=mustDos.reduce((sum,item)=>sum+(Number.isInteger(item.duration_minutes)?item.duration_minutes:0),0)<=blockMinutes;
+  const isRequired=(item:Item)=>mustDos.some(required=>titleKey(required.title)===titleKey(item.title));
+  function updateMustDos(next:MustDo[]){edit(value=>({...value,session:{...value.session,mustDos:next,priorities:next.map(item=>item.title).join('\n')}}));}
+  function canMove(index:number,direction:-1|1){
+    const current=items[index],neighbor=items[index+direction];
+    return Boolean(current&&neighbor&&!current.locked&&current.status==='pending'&&!neighbor.locked&&neighbor.status==='pending');
+  }
+  function canRemove(index:number){
+    const current=items[index];
+    if(!current||current.locked||current.status!=='pending')return false;
+    return [items[index-1],items[index+1]].some(item=>item&&!item.locked&&item.status==='pending');
+  }
+  const canAdd=items.some(item=>!item.locked&&item.status==='pending'&&!isRequired(item)&&itemDuration(item)>15);
+  function addActivity(){
+    const candidate=[...items].map((item,index)=>({item,index})).filter(({item})=>!item.locked&&item.status==='pending'&&!isRequired(item)&&itemDuration(item)>15).sort((a,b)=>itemDuration(b.item)-itemDuration(a.item))[0];
+    if(!candidate){setValidation('Unlock or shorten an unfinished activity before adding another activity.');return;}
+    const original=candidate.item;
+    const splitAt=minutesToTime(timeToMinutes(original.end_time)-15);
+    const added:Item={id:crypto.randomUUID(),title:'New activity',description:'Add details for this shared activity.',start_time:splitAt,end_time:original.end_time,locked:false,status:'pending'};
+    edit(value=>{
+      const current=value.session.items.find(item=>item.id===original.id);
+      if(!current)return value;
+      const next=value.session.items.map(item=>item.id===original.id?{...item,end_time:splitAt}:item);
+      next.splice(candidate.index+1,0,added);
+      return {...value,session:{...value.session,items:next}};
+    });
+  }
+  function removeActivity(index:number){
+    const removed=items[index],neighborIndex=items[index-1]?.status==='pending'&&!items[index-1]?.locked?index-1:items[index+1]?.status==='pending'&&!items[index+1]?.locked?index+1:-1;
+    if(!removed||neighborIndex<0)return;
+    const neighbor=items[neighborIndex],duration=itemDuration(removed);
+    edit(value=>{
+      const nextItems=value.session.items.filter(item=>item.id!==removed.id).map(item=>item.id===neighbor.id
+        ? neighborIndex<index?{...item,end_time:removed.end_time}:{...item,start_time:removed.start_time}
+        : item);
+      let nextMustDos=sessionMustDos(value.session).filter(item=>titleKey(item.title)!==titleKey(removed.title));
+      nextMustDos=nextMustDos.map(item=>titleKey(item.title)===titleKey(neighbor.title)?{...item,duration_minutes:item.duration_minutes+duration}:item);
+      const assignments=Object.fromEntries(Object.entries(value.assignments).filter(([id])=>id!==removed.id));
+      return {...value,assignments,session:{...value.session,items:nextItems,mustDos:nextMustDos,priorities:nextMustDos.map(item=>item.title).join('\n')}};
+    });
+  }
+  function moveActivity(index:number,direction:-1|1){
+    if(!canMove(index,direction))return;
+    edit(value=>{
+      const from=index,to=index+direction,next=[...value.session.items];
+      const durations=new Map(next.map(item=>[item.id,itemDuration(item)]));
+      [next[from],next[to]]=[next[to],next[from]];
+      const firstIndex=Math.min(from,to),first=next[firstIndex],second=next[firstIndex+1];
+      const cursor=timeToMinutes(value.session.items[firstIndex].start_time);
+      const firstEnd=cursor+(durations.get(first.id)??0);
+      next[firstIndex]={...first,start_time:minutesToTime(cursor),end_time:minutesToTime(firstEnd)};
+      next[firstIndex+1]={...second,start_time:minutesToTime(firstEnd),end_time:minutesToTime(firstEnd+(durations.get(second.id)??0))};
+      return {...value,session:{...value.session,items:next}};
+    });
+  }
+  async function regenerate(){
+    if(regenerating||!mustDosValid||!mustDosFit){
+      if(!mustDosValid)setValidation('Add up to four valid must-dos with unique titles and durations from 1 to 480 minutes.');
+      else if(!mustDosFit)setValidation('Your must-dos need more time than this group schedule.');
+      return;
+    }
+    const session=draft.session;
+    const fixed=session.items.filter(item=>item.locked||item.status==='done');
+    const lockedActivities=fixed.map(({title,description,start_time,end_time})=>({title,description,start_time,end_time}));
+    const previousTitles=session.items.filter(item=>!fixed.includes(item)).map(item=>item.title);
+    for(const required of mustDos){
+      const retained=fixed.find(item=>titleKey(item.title)===titleKey(required.title));
+      if(retained&&itemDuration(retained)!==required.duration_minutes){setValidation(`The fixed duration for “${required.title}” differs from its must-do duration. Unlock it or adjust the duration.`);return;}
+    }
+    setRegenerating(true);
+    setValidation('');
+    try{
+      const result=session.source==='ai'
+        ? await generatePlan({startTime:session.start,endTime:session.end,lockedActivities,excludedTitles:session.excludedTitles??[],previousTitles,mode:'ai',dayType:session.mode,preferences:{energy:session.energy,budget:session.budget,place:session.place??'anywhere',must_dos:mustDos}})
+        : {activities:generateLocalPlan({mode:session.mode,startTime:session.start,endTime:session.end,seed:Date.now(),lockedActivities,excludedTitles:session.excludedTitles??[],previousTitles,mustDos,budget:session.budget,energy:session.energy,place:session.place??'anywhere'}),source:'demo' as const};
+      const preserved=new Map(fixed.map(item=>[activityKey(item),item]));
+      const nextItems:Item[]=result.activities.map(activity=>preserved.get(activityKey(activity))??{...activity,id:crypto.randomUUID(),locked:false,status:'pending'});
+      const ids=new Set(nextItems.map(item=>item.id));
+      edit(value=>({...value,assignments:Object.fromEntries(Object.entries(value.assignments).filter(([id])=>ids.has(id))),session:{...value.session,items:nextItems,mustDos,priorities:mustDos.map(item=>item.title).join('\n'),source:result.source==='ai'?'ai':'curated',updatedAt:Date.now()}}));
+    }catch(cause){setValidation(message(cause));}
+    finally{setRegenerating(false);}
+  }
   async function save(overwrite=false){
-    const items=draft.session.items;
     let cursor=timeToMinutes(draft.session.start);
-    if(!draft.name.trim()||items.some(item=>{const start=timeToMinutes(item.start_time),end=timeToMinutes(item.end_time);const bad=!item.title.trim()||!item.description.trim()||!Number.isFinite(start)||!Number.isFinite(end)||start!==cursor||end<=start;cursor=end;return bad;})||cursor!==timeToMinutes(draft.session.end)){setValidation('Give every activity a title and details. Times must run continuously from the first start to the last end, with no gaps or overlaps.');return;}
+    if(!draft.name.trim()||items.length<1||items.length>64||items.some(item=>{const start=timeToMinutes(item.start_time),end=timeToMinutes(item.end_time);const bad=!item.title.trim()||!item.description.trim()||!Number.isFinite(start)||!Number.isFinite(end)||start!==cursor||end<=start;cursor=end;return bad;})||cursor!==timeToMinutes(draft.session.end)){setValidation('Give every activity a title and details. Times must run continuously from the first start to the last end, with no gaps or overlaps.');return;}
+    if(!mustDosValid){setValidation('Add up to four valid must-dos with unique titles and durations from 1 to 480 minutes.');return;}
+    if(!mustDosFit){setValidation('Your must-dos need more time than this group schedule.');return;}
     const result=await onSave(draft,base.revision,overwrite);if(result){dispatch({type:'saved',group:result});setValidation('');}
   }
   const members=group.members??[];
-  return <section className="group-card group-editor" aria-label="Shared schedule"><div className="group-editor-heading"><div><p className="eyebrow">YOUR SHARED SCHEDULE</p><h2>{group.name}</h2><p>{members.length} {members.length===1?'person':'people'} · {formatTime(draft.session.start)} – {formatTime(draft.session.end)}</p></div><span className={'group-save-state'+(dirty?' dirty':'')} role="status">{busy?'Working…':dirty?'Unsaved changes':'Up to date'}</span></div><div className="group-members" aria-label="Group members">{members.map(member=><span key={member.user_id}>{member.display_name}{member.user_id===uid?' (you)':''}{member.user_id===group.owner_id?' · owner':''}</span>)}</div>{conflict&&dirty&&<div className="group-conflict" role="alert"><strong>Someone updated this schedule.</strong><p>Your draft is still here. Load the latest schedule to discard your draft, or intentionally save your version over the latest. Another change during saving will still be caught.</p><div className="group-actions"><button className="button light" disabled={busy} type="button" onClick={()=>{dispatch({type:'reload',group});setValidation('');}}>Discard draft and load latest</button><button className="button light" disabled={busy} type="button" onClick={()=>void save(true)}>Save my version over latest</button></div></div>}<form onSubmit={event=>{event.preventDefault();void save();}}><fieldset disabled={busy}><label>Shared group name<input required maxLength={120} value={draft.name} onChange={event=>edit(value=>({...value,name:event.target.value}))}/></label><p className="group-time-hint">Edit each activity’s times below. The schedule must stay continuous; the first and last time set the group’s window (15 minutes to 8 hours).</p><div className="group-blocks">{draft.session.items.map((item,index)=><article className="group-block" key={item.id}><div className="group-block-number" aria-hidden="true">{String(index+1).padStart(2,'0')}</div><div className="group-block-fields"><label>Activity {index+1}<input required maxLength={120} value={item.title} onChange={event=>itemEdit(item.id,{title:event.target.value})}/></label><label>Details for activity {index+1}<textarea aria-label={`Details for activity ${index+1}`} required maxLength={2000} rows={2} value={item.description} onChange={event=>itemEdit(item.id,{description:event.target.value})}/></label><div className="group-block-controls"><label>Start for activity {index+1}<input type="time" required value={item.start_time} onChange={event=>edit(value=>({...value,session:{...value.session,...(index===0?{start:event.target.value}:{}),items:value.session.items.map(other=>other.id===item.id?{...other,start_time:event.target.value}:other)}}))}/></label><label>End for activity {index+1}<input type="time" required value={item.end_time} onChange={event=>edit(value=>({...value,session:{...value.session,...(index===value.session.items.length-1?{end:event.target.value}:{}),items:value.session.items.map(other=>other.id===item.id?{...other,end_time:event.target.value}:other)}}))}/></label><label>Status for activity {index+1}<select aria-label={`Status for activity ${index+1}`} value={item.status} onChange={event=>itemEdit(item.id,{status:event.target.value as Item['status']})}><option value="pending">To do</option><option value="done">Done</option><option value="skipped">Skipped</option></select></label></div><fieldset className="group-assignees"><legend>Who’s joining activity {index+1}?</legend>{members.map(member=><label key={member.user_id}><input type="checkbox" checked={(draft.assignments[item.id]??[]).includes(member.user_id)} onChange={event=>edit(value=>{const ids=value.assignments[item.id]??[];return {...value,assignments:{...value.assignments,[item.id]:event.target.checked?[...ids,member.user_id]:ids.filter(id=>id!==member.user_id)}};})}/>{member.display_name}{member.user_id===uid?' (you)':''}</label>)}{(draft.assignments[item.id]??[]).some(id=>!members.some(member=>member.user_id===id))&&<p>A previously assigned member has left. Clear assignments and choose current members before saving.</p>}<button className="group-text-button" type="button" onClick={()=>edit(value=>({...value,assignments:{...value.assignments,[item.id]:[]}}))}>Clear assignments for activity {index+1}</button></fieldset></div></article>)}</div></fieldset>{validation&&<p role="alert" className="group-validation">{validation}</p>}<div className="group-save-bar"><p>{dirty?'Your draft stays here while this page is open. Save to share your changes.':'Everyone in this group can edit. Changes refresh every 8 seconds.'}</p><button className="button dark" type="submit" disabled={busy||!dirty||conflict}>{busy?'Saving…':'Save shared schedule'}</button></div></form></section>;
+  return <section className="group-card group-editor" aria-label="Shared schedule">
+    <div className="group-editor-heading"><div><p className="eyebrow">YOUR SHARED SCHEDULE</p><h2>{group.name}</h2><p>{members.length} {members.length===1?'person':'people'} · {formatTime(draft.session.start)} – {formatTime(draft.session.end)}</p></div><span className={'group-save-state'+(dirty?' dirty':'')} role="status">{busy?'Working…':regenerating?'Regenerating…':dirty?'Unsaved changes':'Up to date'}</span></div>
+    <div className="group-members" aria-label="Group members">{members.map(member=><span key={member.user_id}>{member.display_name}{member.user_id===uid?' (you)':''}{member.user_id===group.owner_id?' · owner':''}</span>)}</div>
+    {conflict&&dirty&&<div className="group-conflict" role="alert"><strong>Someone updated this schedule.</strong><p>Your draft is still here. Load the latest schedule to discard your draft, or intentionally save your version over the latest. Another change during saving will still be caught.</p><div className="group-actions"><button className="button light" disabled={busy||regenerating} type="button" onClick={()=>{dispatch({type:'reload',group});setValidation('');}}>Discard draft and load latest</button><button className="button light" disabled={busy||regenerating} type="button" onClick={()=>void save(true)}>Save my version over latest</button></div></div>}
+    <form onSubmit={event=>{event.preventDefault();void save();}}>
+      <fieldset disabled={busy||regenerating}>
+        <label>Shared group name<input required maxLength={120} value={draft.name} onChange={event=>edit(value=>({...value,name:event.target.value}))}/></label>
+        <div className="group-planning-controls">
+          <div className="group-plan-heading"><div><h3>Must-dos</h3><p>Required activities are included when you regenerate.</p></div><button className="group-text-button" type="button" disabled={mustDos.length>=4} onClick={()=>updateMustDos([...mustDos,{title:'',duration_minutes:15}])}>+ Add a must-do</button></div>
+          {mustDos.map((item,index)=><div className="group-must-do" key={index}>
+            <label>Must-do {index+1}<input aria-label={`Must-do ${index+1}`} maxLength={120} value={item.title} onChange={event=>updateMustDos(mustDos.map((current,currentIndex)=>currentIndex===index?{...current,title:event.target.value}:current))}/></label>
+            <label>Minutes<input aria-label={`Duration for must-do ${index+1} in minutes`} type="number" min={1} max={480} step={1} value={Number.isFinite(item.duration_minutes)?item.duration_minutes:''} onChange={event=>updateMustDos(mustDos.map((current,currentIndex)=>currentIndex===index?{...current,duration_minutes:event.target.value===''?Number.NaN:Number(event.target.value)}:current))}/></label>
+            <button type="button" className="group-text-button" aria-label={`Remove must-do ${index+1}`} onClick={()=>updateMustDos(mustDos.filter((_,currentIndex)=>currentIndex!==index))}>Remove</button>
+          </div>)}
+          {!mustDosValid&&<p className="group-validation">Add up to four must-dos with unique titles and durations from 1 to 480 minutes.</p>}
+          {mustDosValid&&!mustDosFit&&<p className="group-validation">Your must-dos need more time than this group schedule.</p>}
+          <div className="group-planning-actions"><button className="button light" type="button" disabled={!canAdd||items.length>=64} onClick={addActivity}>+ Add activity</button><button className="button light" type="button" disabled={!mustDosValid||!mustDosFit||regenerating} onClick={()=>void regenerate()}>{regenerating?'Regenerating…':'Regenerate unlocked'}</button></div>
+          <p className="group-time-hint">Locked and completed activities stay in place when you regenerate.</p>
+        </div>
+        <p className="group-time-hint">Edit each activity’s times below. The schedule must stay continuous; the first and last time set the group’s window (15 minutes to 8 hours).</p>
+        <div className="group-blocks">{items.map((item,index)=><article className="group-block" key={item.id}>
+          <div className="group-block-number" aria-hidden="true">{String(index+1).padStart(2,'0')}</div>
+          <div className="group-block-fields">
+            <label>Activity {index+1}<input required maxLength={120} value={item.title} onChange={event=>itemEdit(item.id,{title:event.target.value})}/></label>
+            <label>Details for activity {index+1}<textarea aria-label={`Details for activity ${index+1}`} required maxLength={2000} rows={2} value={item.description} onChange={event=>itemEdit(item.id,{description:event.target.value})}/></label>
+            <div className="group-block-controls">
+              <label>Start for activity {index+1}<input type="time" required value={item.start_time} onChange={event=>edit(value=>({...value,session:{...value.session,...(index===0?{start:event.target.value}:{}),items:value.session.items.map(other=>other.id===item.id?{...other,start_time:event.target.value}:other)}}))}/></label>
+              <label>End for activity {index+1}<input type="time" required value={item.end_time} onChange={event=>edit(value=>({...value,session:{...value.session,...(index===value.session.items.length-1?{end:event.target.value}:{}),items:value.session.items.map(other=>other.id===item.id?{...other,end_time:event.target.value}:other)}}))}/></label>
+              <label>Status for activity {index+1}<select aria-label={`Status for activity ${index+1}`} value={item.status} onChange={event=>itemEdit(item.id,{status:event.target.value as Item['status']})}><option value="pending">To do</option><option value="done">Done</option><option value="skipped">Skipped</option></select></label>
+            </div>
+            <div className="group-planning-actions">
+              <button className="group-text-button" type="button" aria-label={`Move activity ${index+1} up`} disabled={!canMove(index,-1)} onClick={()=>moveActivity(index,-1)}>Move up</button>
+              <button className="group-text-button" type="button" aria-label={`Move activity ${index+1} down`} disabled={!canMove(index,1)} onClick={()=>moveActivity(index,1)}>Move down</button>
+              <button className="group-text-button" type="button" aria-label={`${item.locked?'Unlock':'Lock'} activity ${index+1}`} onClick={()=>itemEdit(item.id,{locked:!item.locked})}>{item.locked?'Unlock':'Lock'}</button>
+              <button className="group-text-button" type="button" aria-label={`Remove activity ${index+1}`} disabled={!canRemove(index)} onClick={()=>removeActivity(index)}>Remove</button>
+            </div>
+            <fieldset className="group-assignees"><legend>Who’s joining activity {index+1}?</legend>{members.map(member=><label key={member.user_id}><input type="checkbox" checked={(draft.assignments[item.id]??[]).includes(member.user_id)} onChange={event=>edit(value=>{const ids=value.assignments[item.id]??[];return {...value,assignments:{...value.assignments,[item.id]:event.target.checked?[...ids,member.user_id]:ids.filter(id=>id!==member.user_id)}};})}/>{member.display_name}{member.user_id===uid?' (you)':''}</label>)}{(draft.assignments[item.id]??[]).some(id=>!members.some(member=>member.user_id===id))&&<p>A previously assigned member has left. Clear assignments and choose current members before saving.</p>}<button className="group-text-button" type="button" onClick={()=>edit(value=>({...value,assignments:{...value.assignments,[item.id]:[]}}))}>Clear assignments for activity {index+1}</button></fieldset>
+          </div>
+        </article>)}</div>
+      </fieldset>
+      {validation&&<p role="alert" className="group-validation">{validation}</p>}
+      <div className="group-save-bar"><p>{dirty?'Your draft stays here while this page is open. Save to share your changes.':'Everyone in this group can edit. Changes refresh every 8 seconds.'}</p><button className="button dark" type="submit" disabled={busy||regenerating||!dirty||conflict}>{busy?'Saving…':'Save shared schedule'}</button></div>
+    </form>
+  </section>;
 }

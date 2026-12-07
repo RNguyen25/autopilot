@@ -1423,6 +1423,13 @@ div:has(> .brut-modal) { margin-block: auto; }
   .group-save-state.dirty { background: var(--highlight-soft); color: var(--highlight); }
   .group-members { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 20px; }
   .group-members > span { max-width: 100%; overflow-wrap: anywhere; padding: 7px 11px; border: 1px solid var(--border); border-radius: var(--r-md); font-size: 12px; }
+  .group-planning-controls { display: grid; gap: 14px; margin-top: 24px; padding: 20px; border: 1px solid var(--border); border-radius: var(--r-md); background: var(--fill); }
+  .group-plan-heading { display: flex; justify-content: space-between; align-items: center; gap: 16px; }
+  .group-plan-heading h3 { margin: 0 0 5px; font-size: 18px; }
+  .group-plan-heading p { color: var(--muted-foreground); font-size: 12px; }
+  .group-must-do { display: grid; grid-template-columns: minmax(0,1fr) 120px auto; align-items: end; gap: 12px; }
+  .group-planning-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+  .group-block-fields > .group-planning-actions { padding-top: 4px; }
   .group-time-hint { margin: 14px 0 20px; font-size: 12px; line-height: 1.7; color: var(--muted-foreground); }
   .group-block { display: grid; grid-template-columns: 32px minmax(0, 1fr); gap: 18px; padding: 24px 0; border-top: 1px solid var(--border); }
   .group-block-number { display: grid; place-items: center; width: 32px; height: 32px; margin-top: 23px; border-radius: var(--r-md); background: var(--highlight-soft); color: var(--highlight); font-size: 12px; font-weight: 700; }
@@ -1462,6 +1469,9 @@ div:has(> .brut-modal) { margin-block: auto; }
   .group-block-number { margin-top: 0; }
   .group-block-controls { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px; }
   .group-block-controls > label:last-child { grid-column: 1/-1; }
+  .group-plan-heading { align-items: flex-start; }
+  .group-must-do { grid-template-columns: minmax(0,1fr) 100px; }
+  .group-must-do > button { grid-column: 1/-1; justify-self: start; }
   .group-save-bar { flex-direction: column; align-items: stretch; gap: 16px; }
   .group-save-bar .button { width: 100%; }
   .group-invite-copy { grid-template-columns: minmax(0,1fr); padding: 16px; }
