@@ -73,11 +73,14 @@ Example activities with typical lengths; use or adapt suitable examples:
 	return b.String()
 }
 
-// activityRange suggests how many activities suit a block: at least one per
-// started hour and at most one per 25 minutes.
+// activityRange requests at least three ideas for an unconstrained block of
+// fifteen minutes or more, with longer blocks allowing about thirty minutes each.
 func activityRange(minutes int) (low, high int) {
-	low = min(max((minutes+59)/60, 1), maxActivities)
-	high = min(max(minutes/25, low), maxActivities)
+	low = min(max(3, (minutes+29)/30), maxActivities)
+	if minutes < 15 {
+		low = max(1, minutes/5)
+	}
+	high = min(max(minutes/20, low), maxActivities)
 	return low, high
 }
 

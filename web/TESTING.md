@@ -62,3 +62,11 @@ durations survive generation and resizing, open activities stay continuous,
 and deleted activity assignments are removed. Go account tests verify that
 group identity comes from the verified caller's current social profile rather
 than a supplied name, including missing profiles and unavailable storage.
+
+`e2e/time-controls.spec.ts` covers inline time entry, AM/PM changes, keyboard
+adjustments, phone layout, and navigating from Plan to Groups and back. Free
+one-hour curated plans include at least three distinct activities; fixed must
+dos and locked activities retain their original durations. The Go demo
+generator and AI activity-count prompt use the same three-idea minimum for
+unconstrained blocks of at least fifteen minutes. Very short free gaps can
+contain fewer activities rather than cutting into a reserved task.

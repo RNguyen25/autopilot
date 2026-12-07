@@ -187,8 +187,8 @@ async function login(page: Page) {
 }
 async function makePlan(page: Page) {
   await page.getByRole('button', { name: 'Plan', exact: true }).click();
-  await page.locator('input[type=time]').nth(0).fill('14:00');
-  await page.locator('input[type=time]').nth(1).fill('16:00');
+  await page.getByLabel('From',{exact:true}).fill('14:00');
+  await page.getByLabel('Until',{exact:true}).fill('16:00');
   await page.getByRole('button', { name: 'Make my plan' }).click();
   await expect(page.getByRole('heading', { name: 'Here’s your plan.' })).toBeVisible();
 }

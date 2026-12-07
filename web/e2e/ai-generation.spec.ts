@@ -1,5 +1,5 @@
 import { expect, test, type Page, type Route } from "@playwright/test";
-import { generateLocalPlan, normalizeActivityTitle, type DayMode } from "../src/lib/local-planner";
+import { generateLocalPlan, normalizeActivityTitle, timeToMinutes, type DayMode } from "../src/lib/local-planner";
 import { fitRemaining, type ReflowItem } from "../src/lib/adaptive-plan";
 import type { Activity, PlanMode } from "../src/lib/plans";
 import type { Preferences, Session } from "../src/lib/product-types";
@@ -83,8 +83,8 @@ async function mockApi(page: Page, options: {
 
 async function prepareAiPlan(page: Page, label: string) {
   await page.goto("/plan");
-  await page.getByLabel("From").fill("14:00");
-  await page.getByLabel("Until").fill("16:00");
+  await page.getByLabel("From", { exact: true }).fill("14:00");
+  await page.getByLabel("Until", { exact: true }).fill("16:00");
   await page.getByRole("button", { name: new RegExp(label) }).click();
   const aiButton = page.getByRole("button", { name: /AI ideas/ });
   await expect(aiButton).toBeEnabled();
@@ -163,8 +163,8 @@ test("shows an explicit AI error and never creates a curated fallback", async ({
 test("curated mode honors the chosen must-do duration without AI availability", async ({ page }) => {
   const requests = await mockApi(page, { aiAvailable: false });
   await page.goto("/plan");
-  await page.getByLabel("From").fill("14:00");
-  await page.getByLabel("Until").fill("16:00");
+  await page.getByLabel("From", { exact: true }).fill("14:00");
+  await page.getByLabel("Until", { exact: true }).fill("16:00");
   await expect(page.getByRole("button", { name: /AI ideas/ })).toBeDisabled();
   await expect(page.getByRole("status")).toContainText("Curated plans work on this device.");
   await page.getByRole("button", { name: "+ Add a must-do" }).click();
@@ -174,7 +174,9 @@ test("curated mode honors the chosen must-do duration without AI availability", 
 
   const requiredRow = page.locator(".activity-row").filter({ has: page.getByRole("heading", { name: "Draft the proposal" }) });
   await expect(requiredRow).toHaveCount(1);
-  await expect(requiredRow.locator(".activity-time time")).toHaveAttribute("dateTime", "14:00");
+  const requiredStart = timeToMinutes((await requiredRow.locator(".activity-time time").getAttribute("datetime"))!);
+  expect(requiredStart).toBeGreaterThanOrEqual(14*60);
+  expect(requiredStart+35).toBeLessThanOrEqual(16*60);
   await expect(requiredRow.locator(".activity-meta span").nth(1)).toHaveText("35 min");
   expect(requests).toHaveLength(0);
   const saved = await page.evaluate(() => JSON.parse(localStorage.getItem("autopilot-product-v1") ?? "null"));
@@ -213,8 +215,8 @@ test("keeps the selected AI engine across day-type changes and reload", async ({
   await expect(restoredAiButton).toHaveAttribute("aria-pressed", "true");
   await page.getByRole("button", { name: /Active recovery Move lightly/ }).click();
   await expect(restoredAiButton).toHaveAttribute("aria-pressed", "true");
-  await page.getByLabel("From").fill("14:00");
-  await page.getByLabel("Until").fill("16:00");
+  await page.getByLabel("From", { exact: true }).fill("14:00");
+  await page.getByLabel("Until", { exact: true }).fill("16:00");
   await page.getByRole("button", { name: /Make my plan/ }).click();
 
   expect(requests).toHaveLength(1);
