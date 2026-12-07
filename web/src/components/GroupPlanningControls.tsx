@@ -1,8 +1,8 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { Group } from '@/lib/group-api';
-import { addGroupItem, fixedGroupItem, regenerateGroup, requiredGroupItem } from '@/lib/group-planner';
+import { addGroupItem, fixedGroupItem, regenerateGroup, regenerateGroupWithAI, requiredGroupItem } from '@/lib/group-planner';
 import type { MustDo } from '@/lib/product-types';
 import { minutesToTime, timeToMinutes } from '@/lib/local-planner';
 import GroupTimeControls from './GroupTimeControls';
@@ -14,6 +14,12 @@ export default function GroupPlanningControls({ group, onChange, onError }: {
   const [adding, setAdding] = useState(false);
   const [title, setTitle] = useState(''), [description, setDescription] = useState('');
   const [minutes, setMinutes] = useState(15), [after, setAfter] = useState('');
+  const [regenerating, setRegenerating] = useState(false);
+  const latest = useRef(group);
+  const request = useRef<AbortController | null>(null);
+  useEffect(() => { latest.current = group; }, [group]);
+  useEffect(() => () => request.current?.abort(), []);
+  const ai = group.session.source === 'ai';
   const candidates = group.session.items.filter(item => !fixedGroupItem(item) && !requiredGroupItem(group, item) && timeToMinutes(item.end_time) - timeToMinutes(item.start_time) > 1);
   const afterID=candidates.some(item=>item.id===after)?after:candidates[0]?.id??'';
   const source = candidates.find(item => item.id === afterID);
@@ -23,9 +29,27 @@ export default function GroupPlanningControls({ group, onChange, onError }: {
     try { onChange(action()); return true; }
     catch (cause) { onError(cause instanceof Error ? cause.message : 'This change could not be applied.'); return false; }
   }
+  /** AI groups ask the API again; curated groups (or an explicit curated choice) stay on this device. */
+  async function regenerate(tasks?: MustDo[], curated = false) {
+    if (!ai || curated) { apply(() => regenerateGroup(group, tasks)); return; }
+    const started = group, controller = new AbortController();
+    request.current = controller;
+    setRegenerating(true);
+    try {
+      const next = await regenerateGroupWithAI(group, tasks, controller.signal);
+      if (controller.signal.aborted) return;
+      if (latest.current !== started) { onError('The schedule changed while new ideas were loading. Regenerate again to use them.'); return; }
+      onChange(next);
+    } catch (cause) {
+      if (!controller.signal.aborted) onError(cause instanceof Error ? cause.message : 'AI ideas are unavailable right now. Try again or use curated ideas.');
+    } finally {
+      if (request.current === controller) request.current = null;
+      if (!controller.signal.aborted) setRegenerating(false);
+    }
+  }
   return <div className="group-planning-controls">
     <GroupTimeControls key={group.session.start+':'+group.session.end} group={group} onChange={onChange} onError={onError}/>
-    <fieldset className="group-must-dos"><legend>Group must dos</legend>
+    <fieldset className="group-must-dos" disabled={regenerating}><legend>Group must dos</legend>
       <p>Add up to four activities that must stay in the plan.</p>
       {mustDos.map((task, index) => <div className="group-must-do-row" key={index}>
         <label>Must do {index + 1}<input maxLength={120} value={task.title} onChange={event => setMustDos(current => current.map((value, i) => i === index ? { ...value, title: event.target.value } : value))} /></label>
@@ -33,11 +57,12 @@ export default function GroupPlanningControls({ group, onChange, onError }: {
         <button className="button light" type="button" onClick={() => setMustDos(current => current.filter((_, i) => i !== index))}>Remove must do {index + 1}</button>
       </div>)}
       <div className="group-actions"><button className="button light" type="button" disabled={mustDos.length >= 4} onClick={() => setMustDos(current => [...current, { title: '', duration_minutes: 15 }])}>Add must do</button>
-        <button className="button light" type="button" onClick={() => apply(() => regenerateGroup(group, mustDos.map(task => ({ ...task, title: task.title.trim() }))))}>Apply must dos</button></div>
+        <button className="button light" type="button" onClick={() => void regenerate(mustDos.map(task => ({ ...task, title: task.title.trim() })))}>Apply must dos</button></div>
       <small>Apply your choices, then save the shared schedule.</small>
     </fieldset>
-    <div className="group-actions"><button className="button light" type="button" onClick={() => apply(() => regenerateGroup(group))}>Regenerate open activities</button>
-      <button className="button light" type="button" aria-expanded={adding} onClick={() => setAdding(value => !value)}>Add activity</button></div>
+    <div className="group-actions"><button className="button light" type="button" disabled={regenerating} onClick={() => void regenerate()}>{regenerating ? 'Getting AI ideas…' : ai ? 'Regenerate open activities with AI' : 'Regenerate open activities'}</button>
+      {ai && <button className="button light" type="button" disabled={regenerating} onClick={() => void regenerate(undefined, true)}>Use curated ideas instead</button>}
+      <button className="button light" type="button" aria-expanded={adding} disabled={regenerating} onClick={() => setAdding(value => !value)}>Add activity</button></div>
 
     {adding && <fieldset className="group-add-activity"><legend>New activity</legend>
       <label>New activity title<input maxLength={120} value={title} onChange={event => setTitle(event.target.value)} /></label>

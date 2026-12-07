@@ -147,6 +147,31 @@ test('planner makes an independent group copy and saved groups reopen after relo
  const api=backend();await api.install(page);await page.goto('/plan');await login(page);await page.getByLabel('From',{exact:true}).fill('14:00');await page.getByLabel('Until',{exact:true}).fill('15:00');await page.getByRole('button',{name:'Make my plan',exact:true}).click();await page.getByRole('button',{name:'Make a group from this plan',exact:false}).click();await expect(page.getByRole('heading',{name:'Bring your plan along.'})).toBeVisible();await page.getByRole('button',{name:'Create group',exact:true}).click();await expect(page.getByRole('region',{name:'Shared schedule'})).toBeVisible();const group=[...api.groups.values()][0];expect(group.session.phase).toBe('review');expect(group.session.feedback).toBeUndefined();expect(group.session.timerStartedAt).toBeUndefined();await page.reload();await expect(page.getByRole('button',{name:/Our social/})).toBeVisible();await page.getByRole('button',{name:/Our social/}).click();await expect(page.getByRole('region',{name:'Shared schedule'})).toBeVisible();
 });
 
+test('AI group plans regenerate open activities with AI, keep locked work and can switch to curated ideas',async({page})=>{
+ const api=backend();await api.install(page);
+ type Planned={title:string;description:string;start_time:string;end_time:string};const requests:{mode:string;day_type:string;locked_activities:Planned[]}[]=[];
+ await page.route(`${API}/health`,route=>route.fulfill({headers,body:JSON.stringify({status:'ok',source:'ai',ai_available:true,client_ai_keys:false})}));
+ await page.route(`${API}/plans/generate`,route=>{
+  if(route.request().method()==='OPTIONS')return route.fulfill({status:204,headers});
+  const body=route.request().postDataJSON();requests.push(body);const round=requests.length;
+  const slots=[['14:00','14:20'],['14:20','14:40'],['14:40','15:00']];
+  const activities=slots.map(([start,end],index)=>body.locked_activities.find((item:Planned)=>item.start_time===start)??{title:`Round ${round} idea ${index+1}`,description:'An AI idea for the group.',start_time:start,end_time:end});
+  return route.fulfill({headers,body:JSON.stringify({activities,source:'ai'})});
+ });
+ await page.goto('/plan');await login(page);await page.getByLabel('From',{exact:true}).fill('14:00');await page.getByLabel('Until',{exact:true}).fill('15:00');
+ const aiButton=page.getByRole('button',{name:/AI ideas/});await expect(aiButton).toBeEnabled();await aiButton.click();
+ await page.getByRole('button',{name:'Make my plan',exact:true}).click();await page.getByRole('button',{name:'Make a group from this plan',exact:false}).click();
+ await page.getByRole('button',{name:'Create group',exact:true}).click();await expect(page.getByRole('region',{name:'Shared schedule'})).toBeVisible();
+ await expect(page.getByLabel('Activity 2',{exact:true})).toHaveValue('Round 1 idea 2');
+ await page.getByRole('button',{name:'Lock activity 1',exact:true}).click();await page.getByRole('button',{name:'Regenerate open activities with AI',exact:true}).click();
+ await expect(page.getByLabel('Activity 2',{exact:true})).toHaveValue('Round 2 idea 2');await expect(page.getByLabel('Activity 1',{exact:true})).toHaveValue('Round 1 idea 1');
+ expect(requests[1].mode).toBe('ai');expect(requests[1].locked_activities).toEqual([{title:'Round 1 idea 1',description:'An AI idea for the group.',start_time:'14:00',end_time:'14:20'}]);
+ await page.getByRole('button',{name:'Save shared schedule',exact:true}).click();await expect(page.getByText('Shared schedule saved.',{exact:true})).toBeVisible();
+ expect([...api.groups.values()][0].session.source).toBe('ai');
+ await page.getByRole('button',{name:'Use curated ideas instead',exact:true}).click();await expect(page.getByLabel('Activity 1',{exact:true})).toHaveValue('Round 1 idea 1');
+ await expect(page.getByRole('button',{name:'Regenerate open activities',exact:true})).toBeVisible();expect(requests).toHaveLength(2);
+});
+
 test('profile setup keeps the invitation through retries and reload, then joins with the handle fallback',async({page})=>{
  const api=backend();await api.install(page);await page.goto('/groups');await login(page);await create(page);
  const group=[...api.groups.values()][0], invite=await page.getByLabel('Invitation link',{exact:true}).inputValue();

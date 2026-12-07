@@ -53,6 +53,9 @@ Phase 4 group controls reuse social profiles. The group scenarios cover profile
 setup from a retained invitation, handle conflicts, blank display name fallback,
 explicit joining, activity add/remove/reorder, editing and locks, must dos,
 regeneration, assignments, rapid repeated swaps, and saved timing changes.
+AI-sourced group plans regenerate their open activities through the mocked
+`/plans/generate` endpoint, send locked work as fixed activities, and can switch
+to curated ideas without another request.
 The timing cases include 06:45–08:45, 60 and 90 minute presets, and a custom
 77 minute duration. Timing and duration controls are specific to groups.
 
