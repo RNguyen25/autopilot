@@ -30,7 +30,7 @@ func TestGroupsCreateAndForwardUserJWT(t *testing.T) {
 		if e := json.NewDecoder(r.Body).Decode(&body); e != nil {
 			t.Fatal(e)
 		}
-		if string(body.Payload["action"]) != "\"create\"" || body.Payload["owner_id"] != nil {
+		if string(body.Payload["action"]) != "\"create\"" || body.Payload["owner_id"] != nil || body.Payload["display_name"] != nil {
 			t.Fatal("caller can choose ownership", body)
 		}
 		_ = json.Unmarshal(body.Payload["invite_token"], &invite)
@@ -39,7 +39,7 @@ func TestGroupsCreateAndForwardUserJWT(t *testing.T) {
 		}
 		return response(map[string]any{"group": g}, 200)
 	})
-	w := request(h, token, "POST", "/groups", map[string]any{"name": "Our afternoon", "display_name": "Alex", "session": sampleSession()})
+	w := request(h, token, "POST", "/groups", map[string]any{"name": "Our afternoon", "session": sampleSession()})
 	if w.Code != 201 || calls != 2 || !strings.Contains(w.Body.String(), invite) || !strings.Contains(w.Body.String(), "Alex") {
 		t.Fatalf("create failed: %d %s", w.Code, w.Body)
 	}
@@ -70,9 +70,8 @@ func TestGroupsRoutesAuthCORSAndValidation(t *testing.T) {
 		status       int
 	}{
 		{"GET", "/groups/not-a-uuid", nil, 404}, {"GET", "/groups/" + testID + "/unknown", nil, 404}, {"GET", "/groups/join", nil, 405},
-		{"POST", "/groups", map[string]any{"name": "Shared", "display_name": "A", "session": sampleSession(), "owner_id": testUID}, 400},
-		{"POST", "/groups", map[string]any{"name": "Shared", "display_name": "", "session": sampleSession()}, 400},
-		{"POST", "/groups/join", map[string]any{"invite_token": "short", "display_name": "A"}, 400},
+		{"POST", "/groups", map[string]any{"name": "Shared", "session": sampleSession(), "display_name": "A"}, 400},
+		{"POST", "/groups/join", map[string]any{"invite_token": "short"}, 400},
 		{"POST", "/groups/" + testID + "/leave", map[string]any{"user_id": testUID}, 400},
 		{"DELETE", "/groups/" + testID, map[string]any{"expected_revision": 0}, 400},
 		{"PUT", "/groups/" + testID, map[string]any{"name": "Shared", "session": sampleSession(), "assignments": map[string][]string{"missing": {testUID}}, "expected_revision": 1}, 400},
@@ -94,7 +93,7 @@ func TestGroupsRoutesAuthCORSAndValidation(t *testing.T) {
 }
 func TestGroupsUpdateAndStorageErrors(t *testing.T) {
 	body := map[string]any{"name": "Our afternoon", "session": sampleSession(), "assignments": map[string][]string{"activity-1": {testUID}}, "expected_revision": 7}
-	for _, code := range []string{"", "PT400", "PT403", "PT404", "PT409", "XX000"} {
+	for _, code := range []string{"", "PT400", "PT403", "PT404", "PT409", "PT410", "XX000"} {
 		t.Run(code, func(t *testing.T) {
 			h, token := newMock(t, func(r *http.Request) *http.Response {
 				if strings.HasSuffix(r.URL.Path, "group_members") {
@@ -115,7 +114,7 @@ func TestGroupsUpdateAndStorageErrors(t *testing.T) {
 				return response(map[string]any{"group": g}, 200)
 			})
 			w := request(h, token, "PUT", "/groups/"+testID, body)
-			expected := map[string]int{"": 200, "PT400": 400, "PT403": 403, "PT404": 404, "PT409": 409, "XX000": 503}[code]
+			expected := map[string]int{"": 200, "PT400": 400, "PT403": 403, "PT404": 404, "PT409": 409, "PT410": 409, "XX000": 503}[code]
 			if w.Code != expected {
 				t.Fatalf("status %d: %s", w.Code, w.Body)
 			}
@@ -179,7 +178,7 @@ func TestGroupJoinManagementAndDetails(t *testing.T) {
 		method, path string
 		body         any
 	}{
-		{"POST", "/groups/join", map[string]any{"invite_token": strings.Repeat("a", 43), "display_name": "Alex"}},
+		{"POST", "/groups/join", map[string]any{"invite_token": strings.Repeat("a", 43)}},
 		{"POST", "/groups/" + testID + "/invite", map[string]any{"revoke": false}},
 		{"POST", "/groups/" + testID + "/invite", map[string]any{"revoke": true}},
 		{"POST", "/groups/" + testID + "/leave", map[string]any{}},

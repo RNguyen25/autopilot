@@ -237,6 +237,8 @@ func (h *handler) rest(ctx context.Context, token, method, path string, query ur
 				return errGroupInvalid
 			case "PT403":
 				return errGroupForbidden
+			case "PT410":
+				return errGroupProfile
 			case "PT404":
 				return errGroupMissing
 			case "PT409":

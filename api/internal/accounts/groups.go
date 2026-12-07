@@ -43,6 +43,7 @@ var (
 	errGroupInvalid   = errors.New("invalid group change")
 	errGroupForbidden = errors.New("group action forbidden")
 	errGroupMissing   = errors.New("group or invite unavailable")
+	errGroupProfile   = errors.New("group social profile required")
 )
 
 const groupColumns = "id,owner_id,name,session,assignments,revision,created_at,updated_at"
@@ -55,6 +56,8 @@ func groupFail(w http.ResponseWriter, e error) {
 		fail(w, 403, "Only the group owner can manage invites or delete this group. Owners must delete their group instead of leaving.")
 	case errors.Is(e, errGroupMissing):
 		fail(w, 404, "Group or invitation unavailable. The link may have expired or been revoked, or you may no longer be a member.")
+	case errors.Is(e, errGroupProfile):
+		fail(w, 409, "Create a social profile before creating or joining a group.")
 	case errors.Is(e, errStorageSchema):
 		fail(w, 503, "Group storage needs a Supabase database update. Your changes have not been saved.")
 	default:
@@ -114,7 +117,6 @@ func (h *handler) groups(w http.ResponseWriter, r *http.Request, token, id strin
 	}
 	var input struct {
 		Name             string              `json:"name"`
-		DisplayName      string              `json:"display_name"`
 		Session          json.RawMessage     `json:"session"`
 		Assignments      map[string][]string `json:"assignments"`
 		ExpectedRevision int64               `json:"expected_revision"`
@@ -130,7 +132,7 @@ func (h *handler) groups(w http.ResponseWriter, r *http.Request, token, id strin
 	switch {
 	case r.URL.Path == "/groups/join":
 		action = "join"
-		allowed = "invite_token display_name"
+		allowed = "invite_token"
 	case r.Method == "DELETE":
 		action = "delete"
 		allowed = "expected_revision"
@@ -142,7 +144,7 @@ func (h *handler) groups(w http.ResponseWriter, r *http.Request, token, id strin
 		allowed = "revoke"
 	case r.Method == "POST":
 		action = "create"
-		allowed = "name display_name session"
+		allowed = "name session"
 	case r.Method == "PUT":
 		action = "update"
 		allowed = "name session assignments expected_revision"
@@ -157,13 +159,6 @@ func (h *handler) groups(w http.ResponseWriter, r *http.Request, token, id strin
 	payload := map[string]any{"action": action}
 	if id != "" {
 		payload["id"] = id
-	}
-	if action == "create" || action == "join" {
-		if !validTitle(input.DisplayName, 1, 80) {
-			fail(w, 400, "Choose a display name between 1 and 80 characters.")
-			return
-		}
-		payload["display_name"] = input.DisplayName
 	}
 	if action == "join" {
 		tokenBytes, e := base64.RawURLEncoding.DecodeString(input.InviteToken)
