@@ -27,7 +27,7 @@ Autopilot fills a free block after the user picks a day type. Keep it focused on
 
 ## Validation and configuration
 
-- [Opening and setup instructions](README.md#open-the-website), [browser checks](web/TESTING.md), and [database setup and isolation checks](supabase/README.md).
+- [Opening and setup instructions](README.md#run-it), [browser checks](web/TESTING.md), and [database setup and isolation checks](supabase/README.md).
 - Automated generation tests use mock provider responses. Live AI quality, model access, and latency require a separately configured provider; this implementation does not provision or change its credentials.
 - Live account verification remains pending: cross-browser profiles/plans, hosted isolation checks, and confirmation/recovery email delivery. Local database and mocked account tests cover the implementation.
 - Verify email confirmation and password-recovery delivery in the intended deployment. Authentication return URLs must match that website's origin.
