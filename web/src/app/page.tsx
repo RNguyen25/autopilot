@@ -1,5 +1,5 @@
 import type { CSSProperties, ReactNode } from "react";
-import { ArrowRight, Check, Clock3, History, Leaf, Lock, Minimize2, PenLine, RefreshCw, ShieldCheck, Shuffle, Sparkles, Timer } from "lucide-react";
+import { ArrowRight, Check, Clock3, History, Leaf, Lock, MessageCircle, Minimize2, PenLine, RefreshCw, ShieldCheck, Shuffle, Sparkles, Timer, Users } from "lucide-react";
 import { AuthRedirect } from "@/components/auth-redirect";
 import { DisplayText } from "@/components/brut/display-text";
 import { MarqueeStrip } from "@/components/brut/marquee-strip";
@@ -61,17 +61,19 @@ const FEATURES = [
   { icon: Lock, title: "Lock and swap", body: "Keep what you love in place. Swap anything that doesn’t fit, and regenerate the rest.", tc: "var(--paper)" },
   { icon: Timer, title: "Focus view", body: "One activity at a time, with a timer that pauses when you do.", tc: "var(--field)" },
   { icon: Minimize2, title: "Fit the rest", body: "Running behind? Squeeze what’s left into 15, 30 or 60 minutes. Must-dos stay.", tc: "var(--fill-pop)" },
-  { icon: Leaf, title: "Reset studio", body: "Short guided resets to meditate, wind down, focus or ease stress.", tc: "var(--fill-hot)" },
+  { icon: Users, title: "Plan together", body: "Share a schedule with friends, split who’s doing what, and edit it together.", tc: "var(--fill-hot)" },
   { icon: History, title: "Your days", body: "Every block you plan, with what you finished and how it felt.", tc: "var(--field)" },
   { icon: Sparkles, title: "Learns gently", body: "Opt in and your check-ins shape future suggestions. Reset anytime.", tc: "var(--paper)" },
 ];
 
 const FAQ = [
-  { id: "account", title: "Do I need an account?", body: "No. Guest plans stay on this device. Create an account if you want your plans and defaults to follow you.", icon: ShieldCheck, tc: "var(--fill-cool)" },
-  { id: "source", title: "Where do the plans come from?", body: "Curated plans are built instantly in your browser, no API needed. With the Autopilot API running and an OpenAI key, you can switch to AI ideas shaped by your day type and preferences.", icon: Sparkles, tc: "var(--fill-pop)" },
-  { id: "change", title: "What if my plans change mid-block?", body: "Use “Fit the rest” to squeeze what’s left into 15, 30 or 60 minutes. Completed steps and must-dos stay put, and you can undo it.", icon: RefreshCw, tc: "var(--field)" },
-  { id: "learn", title: "Does it learn from me?", body: "Only if you turn personalization on. Your check-ins then shape favorite and avoided activities, and you can reset learning at any time.", icon: Leaf, tc: "var(--fill-hot)" },
-  { id: "length", title: "How long can a block be?", body: "New plans run from 30 minutes to 8 hours, within the same day.", icon: Clock3, tc: "var(--fill-cool)" },
+  { id: "account", title: "Do I need an account?", body: "No. Guest plans stay on this device. Sign in when you want your plans, defaults and check-ins to follow you, or to use Groups and the Feed.", icon: ShieldCheck, tc: "var(--fill-cool)" },
+  { id: "source", title: "Where do the plans come from?", body: "Curated plans are built instantly in your browser. Switch to AI ideas and Claude drafts a plan from your day type, must-dos and preferences, then Autopilot fits it to your block to the minute.", icon: Sparkles, tc: "var(--fill-pop)" },
+  { id: "groups", title: "Can I plan with friends?", body: "Yes. Open Groups to start a shared schedule, or share a copy of one of your plans. Send the private invite link, which lasts seven days. Everyone who joins can edit activities, assign who’s doing what and mark things done. Members only see each other’s display names.", icon: Users, tc: "var(--field)" },
+  { id: "feed", title: "What’s the Feed?", body: "A place to share a block or your whole day as a card, with an optional photo. Pick a handle, then like, comment and follow people. Posts are visible to signed-in accounts; your plans and check-ins stay private.", icon: MessageCircle, tc: "var(--fill-hot)" },
+  { id: "change", title: "What if my plans change mid-block?", body: "Use “Fit the rest” to squeeze what’s left into 15, 30 or 60 minutes. Completed steps and must-dos stay put, and you can undo it.", icon: RefreshCw, tc: "var(--fill-cool)" },
+  { id: "learn", title: "Does it learn from me?", body: "Only if you turn personalization on. Your check-ins then shape favorite and avoided activities, and you can reset learning at any time.", icon: Leaf, tc: "var(--fill-pop)" },
+  { id: "length", title: "How long can a block be?", body: "Anywhere from 30 minutes to 8 hours, within the same day, with up to four must-dos at exact lengths.", icon: Clock3, tc: "var(--field)" },
 ];
 
 const HERO_SHAPES: ShapeSpec[] = [
@@ -215,7 +217,7 @@ export default function Home() {
           </div>
         </RevealSection>
 
-        <MarqueeStrip tone="cool" reverse items={["Lock it", "Swap it", "Fit the rest", "Focus view", "Reset studio", "Check in"]} />
+        <MarqueeStrip tone="cool" reverse items={["Lock it", "Swap it", "Fit the rest", "Focus view", "Plan together", "Check in"]} />
 
         <RevealSection id="features" aria-labelledby="featuresTitle" className="lp-sec lp-feat">
           <Shapes items={FEAT_SHAPES} />
