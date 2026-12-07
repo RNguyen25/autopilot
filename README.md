@@ -1,5 +1,5 @@
 <p align="center">
-  <a href="https://autopilot-zeta-lovat.vercel.app"><img src="docs/readme/banner.png" alt="Autopilot: free time, figured out. Pick a feeling, set a time, go." width="100%"></a>
+  <a href="https://autopiloting.xyz"><img src="docs/readme/banner.png" alt="Autopilot: free time, figured out. Pick a feeling, set a time, go." width="100%"></a>
 </p>
 
 <p align="center">
@@ -21,7 +21,7 @@
 </p>
 
 <p align="center">
-  <a href="https://autopilot-zeta-lovat.vercel.app"><img src="docs/readme/tab-live.png" alt="Open the live site" height="48"></a>
+  <a href="https://autopiloting.xyz"><img src="docs/readme/tab-live.png" alt="Open the live site" height="48"></a>
 </p>
 
 <a id="overview"></a>
@@ -178,7 +178,7 @@ The API never uses a service-role key: every database request runs as the signed
 <a id="run-it"></a>
 <img src="docs/readme/head-run.png" alt="05 / Run it: Run it locally." width="100%">
 
-**Just want to try it?** Open the [live site](https://autopilot-zeta-lovat.vercel.app). To run your own copy:
+**Just want to try it?** Open **[autopiloting.xyz](https://autopiloting.xyz)**. To run your own copy:
 
 ### 1. The website
 
@@ -286,5 +286,5 @@ When the website's address changes (a new domain, for example):
 Vercel limits request bodies to 4.5 MB, which is why photo uploads are capped at 4 MB.
 
 <p align="center">
-  <a href="https://autopilot-zeta-lovat.vercel.app"><img src="docs/readme/cta.png" alt="Your next free block is waiting. Make my plan." width="100%"></a>
+  <a href="https://autopiloting.xyz"><img src="docs/readme/cta.png" alt="Your next free block is waiting. Make my plan." width="100%"></a>
 </p>
