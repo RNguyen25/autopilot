@@ -98,10 +98,11 @@ psql "$LOCAL_DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/groups_isolation
 
 The group script checks owner bootstrap, outsider/anonymous isolation, direct
 table/RPC bypasses, malformed/nested fields, valid and invalid joins, member
-editing, multi-member assignments, mixed-case UUID normalization, stale
-revisions, nonmember/duplicate/block assignment rejection, invite rotation,
-revocation and expiry, owner-only management, leaving and cascading deletion.
-It uses three temporary Auth identities and sends no emails. Run Supabase's
+editing, profile-derived identity and profileless rejection, multi-member
+assignments, mixed-case UUID normalization, stale revisions,
+nonmember/duplicate/block assignment rejection, invite rotation, revocation
+and expiry, owner-only management, leaving and cascading deletion. It uses
+four temporary Auth identities and sends no emails. Run Supabase's
 security advisors against the isolated database after schema changes. Hosted
 Auth delivery, deployment CORS/redirects, and cross-browser live project behavior
 still require deployment verification.
@@ -121,3 +122,12 @@ short-lived signed URLs when it returns feed data. Authenticated accounts may
 read community photos; upload, update and delete are restricted to the caller's
 own UUID folder. Photos are re-encoded without EXIF data in the browser before
 upload.
+
+## Group profile identity
+
+Apply `20261207120000_group_social_identity.sql` after the community feed
+migration. It updates the public `group_action(payload jsonb)` wrapper to derive
+the member display name from the authenticated user's `social_profiles` row,
+using the handle when the profile display name is blank. Creating or joining a
+group requires that social profile; profile data is not added to group reads.
+Run `tests/groups_isolation.sql` after applying it.

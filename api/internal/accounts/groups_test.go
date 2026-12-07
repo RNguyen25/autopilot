@@ -97,7 +97,7 @@ func TestGroupsRoutesAuthCORSAndValidation(t *testing.T) {
 }
 func TestGroupsUpdateAndStorageErrors(t *testing.T) {
 	body := map[string]any{"name": "Our afternoon", "session": sampleSession(), "assignments": map[string][]string{"activity-1": {testUID}}, "expected_revision": 7}
-	for _, code := range []string{"", "PT400", "PT403", "PT404", "PT409", "XX000"} {
+	for _, code := range []string{"", "PT400", "PT403", "PT404", "PT409", "PT410", "XX000"} {
 		t.Run(code, func(t *testing.T) {
 			h, token := newMock(t, func(r *http.Request) *http.Response {
 				if strings.HasSuffix(r.URL.Path, "group_members") {
@@ -118,7 +118,7 @@ func TestGroupsUpdateAndStorageErrors(t *testing.T) {
 				return response(map[string]any{"group": g}, 200)
 			})
 			w := request(h, token, "PUT", "/groups/"+testID, body)
-			expected := map[string]int{"": 200, "PT400": 400, "PT403": 403, "PT404": 404, "PT409": 409, "XX000": 503}[code]
+			expected := map[string]int{"": 200, "PT400": 400, "PT403": 403, "PT404": 404, "PT409": 409, "PT410": 428, "XX000": 503}[code]
 			if w.Code != expected {
 				t.Fatalf("status %d: %s", w.Code, w.Body)
 			}
