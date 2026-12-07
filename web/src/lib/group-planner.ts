@@ -1,5 +1,5 @@
 import { activityAlternatives, generateLocalPlan, minutesToTime, normalizeActivityTitle, timeToMinutes } from './local-planner';
-import type { Activity } from './plans';
+import { generatePlan, type Activity } from './plans';
 import type { Group } from './group-api';
 import type { Item, MustDo } from './product-types';
 
@@ -18,8 +18,19 @@ function withItems(group: Group, items: Item[]): Group {
   };
 }
 
-/** Curated generation is shared with solo planning and needs no AI service.
- * Keep the original objects for anchors, so progress and assignment IDs survive. */
+/** Keep the original objects for anchors, so progress and assignment IDs survive. */
+function applyActivities(group: Group, activities: Activity[], mustDos: MustDo[], source: 'curated' | 'ai'): Group {
+  const session = group.session;
+  const key = (item: Pick<Item, 'title' | 'description' | 'start_time' | 'end_time'>) =>
+    JSON.stringify([item.title, item.description, item.start_time, item.end_time]);
+  const old = new Map(session.items.map(item => [key(item), item]));
+  const items = activities.map(activity => old.get(key(activity)) ?? {
+    ...activity, id: crypto.randomUUID(), locked: false, status: 'pending' as const,
+  });
+  return withItems({ ...group, session: { ...session, source, mustDos, priorities: mustDos.map(task => task.title).join(', ') } }, items);
+}
+
+/** Curated generation is shared with solo planning and needs no AI service. */
 export function regenerateGroup(group: Group, mustDos = group.session.mustDos ?? [], seed = Date.now()): Group {
   const session = group.session;
   const fixed = session.items.filter(fixedGroupItem);
@@ -29,13 +40,22 @@ export function regenerateGroup(group: Group, mustDos = group.session.mustDos ??
     place: session.place, excludedTitles: session.excludedTitles, minimumMinutes: 15,
     previousTitles: session.items.filter(item => !fixedGroupItem(item)).map(item => item.title),
   });
-  const key = (item: Pick<Item, 'title' | 'description' | 'start_time' | 'end_time'>) =>
-    JSON.stringify([item.title, item.description, item.start_time, item.end_time]);
-  const old = new Map(session.items.map(item => [key(item), item]));
-  const items = activities.map(activity => old.get(key(activity)) ?? {
-    ...activity, id: crypto.randomUUID(), locked: false, status: 'pending' as const,
-  });
-  return withItems({ ...group, session: { ...session, source: 'curated', mustDos, priorities: mustDos.map(task => task.title).join(', ') } }, items);
+  return applyActivities(group, activities, mustDos, 'curated');
+}
+
+/** AI groups regenerate their open time through the API, like solo AI plans.
+ * Failures are thrown rather than quietly replaced with curated ideas. */
+export async function regenerateGroupWithAI(group: Group, mustDos = group.session.mustDos ?? [], signal?: AbortSignal): Promise<Group> {
+  const session = group.session;
+  const fixed = session.items.filter(fixedGroupItem);
+  const result = await generatePlan({
+    startTime: session.start, endTime: session.end, mode: 'ai', dayType: session.mode,
+    lockedActivities: fixed.map(({ title, description, start_time, end_time }) => ({ title, description, start_time, end_time })),
+    excludedTitles: session.excludedTitles ?? [],
+    previousTitles: session.items.filter(item => !fixedGroupItem(item)).map(item => item.title),
+    preferences: { energy: session.energy, budget: session.budget, place: session.place ?? 'anywhere', must_dos: mustDos },
+  }, signal);
+  return applyActivities(group, result.activities, mustDos, 'ai');
 }
 
 /** Adjacent moves cannot shift an anchor or change anyone's activity duration. */
